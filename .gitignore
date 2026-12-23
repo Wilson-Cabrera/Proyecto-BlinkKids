@@ -10,6 +10,8 @@ expo-env.d.ts
 # Native builds (CNG / Prebuild)
 /ios
 /android
+**/.gradle/
+modules/**/android/build/
 *.orig.*
 *.jks
 *.p8
