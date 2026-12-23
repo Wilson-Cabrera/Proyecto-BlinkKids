@@ -2,6 +2,7 @@
   "expo": {
     "name": "Blink Kids",
     "slug": "blink-kids",
+    "owner": "wilsoncabreras-team",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -44,6 +45,11 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "c8ff23c2-d817-4821-a662-81cf0c471c4a"
+      }
     }
   }
 }
