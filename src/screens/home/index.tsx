@@ -1,3 +1,4 @@
+import { Link } from "expo-router";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BrandLogo } from "@/components/brand-logo";
@@ -42,6 +43,32 @@ export function HomeScreen() {
             styles.card,
             {
               backgroundColor: brand.surface,
+              borderColor: brand.primary,
+              boxShadow: shadows.raised,
+            },
+          ]}
+        >
+          <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
+            Laboratorio de Parpadeo (Fase 1)
+          </ThemedText>
+          <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
+            Probá en vivo la detección real de MediaPipe: FPS, cierre ocular izquierdo/derecho y
+            conteo de parpadeos completos e incompletos.
+          </ThemedText>
+          <Link href="/vision-lab" asChild>
+            <Button
+              title="Abrir cámara y probar"
+              variant="primary"
+              testID="home-open-vision-lab"
+            />
+          </Link>
+        </View>
+
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: brand.surface,
               borderColor: brand.border,
               boxShadow: shadows.card,
             },
@@ -54,8 +81,8 @@ export function HomeScreen() {
             Mirá un video breve mientras medimos cuántos parpadeos completos e incompletos hacés.
           </ThemedText>
           <Button
-            title="Próximamente (Fase 1–3)"
-            variant="primary"
+            title="Próximamente (Fase 3)"
+            variant="ghost"
             disabled
             testID="home-start-blink-analysis"
           />
@@ -79,7 +106,7 @@ export function HomeScreen() {
           </ThemedText>
           <Button
             title="Próximamente (Fase 4)"
-            variant="secondary"
+            variant="ghost"
             disabled
             testID="home-start-stability-test"
           />

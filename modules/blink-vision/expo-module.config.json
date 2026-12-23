@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["BlinkVisionModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.blinkvision.BlinkVisionModule"]
+  }
+}
