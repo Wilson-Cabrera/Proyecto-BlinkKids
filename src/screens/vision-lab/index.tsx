@@ -68,6 +68,8 @@ export function VisionLabScreen() {
 
   const [permissionGranted, setPermissionGranted] = useState<boolean | null>(null);
   const [isRunning, setIsRunning] = useState(false);
+  const [visionReady, setVisionReady] = useState(false);
+  const [frameCount, setFrameCount] = useState(0);
   const [visionError, setVisionError] = useState<string | null>(null);
   const [telemetry, setTelemetry] = useState<LiveTelemetry>(INITIAL_TELEMETRY);
   const [summary, setSummary] = useState<BlinkMetricsSummary | null>(null);
@@ -109,6 +111,7 @@ export function VisionLabScreen() {
     ({ nativeEvent }: { nativeEvent: BlinkFrameNativeEvent }) => {
       if (firstFrameTimestampRef.current === null) {
         firstFrameTimestampRef.current = nativeEvent.timestampMs;
+        console.log("[BlinkVision] First frame received:", JSON.stringify(nativeEvent));
       }
       const relativeMs = Math.max(0, nativeEvent.timestampMs - firstFrameTimestampRef.current);
 
@@ -133,6 +136,7 @@ export function VisionLabScreen() {
       const now = Date.now();
       if (now - lastUiPaintRef.current >= 66) {
         lastUiPaintRef.current = now;
+        setFrameCount((c) => c + 1);
         setTelemetry({
           faceDetected: nativeEvent.faceDetected,
           eyeLeft: nativeEvent.eyeBlinkLeft ?? 0,
@@ -147,8 +151,17 @@ export function VisionLabScreen() {
     [],
   );
 
+  const handleVisionReady = useCallback(
+    ({ nativeEvent }: { nativeEvent: { ready: boolean } }) => {
+      console.log("[BlinkVision] Ready:", JSON.stringify(nativeEvent));
+      setVisionReady(Boolean(nativeEvent.ready));
+    },
+    [],
+  );
+
   const handleVisionError = useCallback(
     ({ nativeEvent }: { nativeEvent: { message: string } }) => {
+      console.error("[BlinkVision] Native error:", nativeEvent.message);
       setVisionError(nativeEvent.message);
     },
     [],
@@ -178,6 +191,7 @@ export function VisionLabScreen() {
               active={isRunning}
               showPreview
               onBlinkFrame={handleBlinkFrame}
+              onVisionReady={handleVisionReady}
               onVisionError={handleVisionError}
               style={styles.cameraView}
             />
@@ -236,6 +250,14 @@ export function VisionLabScreen() {
           </View>
         ) : null}
 
+        <View style={[styles.alertBox, { backgroundColor: brand.secondarySoft }]}>
+          <ThemedText variant="caption" style={{ color: brand.secondary }}>
+            Diagnóstico: nativo={nativeSupported ? "OK" : "NO"} · permiso=
+            {permissionGranted ? "OK" : "NO"} · cámaraReady={visionReady ? "OK" : "NO"} · ticks=
+            {frameCount}
+          </ThemedText>
+        </View>
+
         {visionError ? (
           <View style={[styles.alertBox, { backgroundColor: brand.dangerSoft }]}>
             <ThemedText variant="subhead" style={{ color: brand.danger }}>
@@ -287,7 +309,7 @@ export function VisionLabScreen() {
           ]}
         >
           <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-            Conteo en vivo (`BlinkDetector`)
+            Conteo en vivo
           </ThemedText>
 
           <View style={styles.metricsGrid}>

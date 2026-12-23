@@ -38,6 +38,12 @@ class BlinkVisionView(
   appContext: AppContext
 ) : ExpoView(context, appContext) {
 
+  /**
+   * Required so CameraX PreviewView's asynchronously added TextureView
+   * receives Android measure/layout passes inside React Native's View hierarchy.
+   */
+  override val shouldUseAndroidLayout: Boolean = true
+
   private val onBlinkFrame by EventDispatcher()
   private val onVisionError by EventDispatcher()
   private val onVisionReady by EventDispatcher()
@@ -57,6 +63,7 @@ class BlinkVisionView(
   private var faceLandmarker: FaceLandmarker? = null
 
   private var isActive = false
+  private var showPreview = true
   private var isCameraStarted = false
   private var isDestroyed = false
 
@@ -75,21 +82,6 @@ class BlinkVisionView(
     addView(previewView)
   }
 
-  private fun forcePreviewLayout() {
-    if (width > 0 && height > 0) {
-      previewView.measure(
-        MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
-      )
-      previewView.layout(0, 0, width, height)
-    }
-  }
-
-  override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-    super.onLayout(changed, left, top, right, bottom)
-    forcePreviewLayout()
-  }
-
   fun setActive(active: Boolean) {
     if (isDestroyed) return
     isActive = active
@@ -101,10 +93,17 @@ class BlinkVisionView(
   }
 
   fun setShowPreview(show: Boolean) {
+    if (isDestroyed) return
+    val changed = showPreview != show
+    showPreview = show
     mainHandler.post {
-      previewView.visibility = if (show) View.VISIBLE else View.INVISIBLE
-      if (show) {
-        forcePreviewLayout()
+      previewView.visibility = if (show) View.VISIBLE else View.GONE
+      if (show && isLaidOut) {
+        measureAndLayout()
+      }
+      if (changed && isActive && isCameraStarted) {
+        stopCamera()
+        startPipelineIfReady()
       }
     }
   }
@@ -195,14 +194,10 @@ class BlinkVisionView(
         cameraProvider = provider
         provider.unbindAll()
 
-        val preview = Preview.Builder().build().also {
-          it.surfaceProvider = previewView.surfaceProvider
-        }
-
         val resolutionSelector = ResolutionSelector.Builder()
           .setResolutionStrategy(
             ResolutionStrategy(
-              Size(480, 640),
+              Size(640, 480),
               ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
             )
           )
@@ -219,11 +214,27 @@ class BlinkVisionView(
         }
 
         val cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
-        provider.bindToLifecycle(lifecycleOwner, cameraSelector, preview, imageAnalysis)
+
+        if (showPreview) {
+          previewView.visibility = View.VISIBLE
+          val preview = Preview.Builder().build().also {
+            it.surfaceProvider = previewView.surfaceProvider
+          }
+          provider.bindToLifecycle(lifecycleOwner, cameraSelector, preview, imageAnalysis)
+          post {
+            if (isLaidOut) {
+              measureAndLayout()
+            }
+          }
+        } else {
+          previewView.visibility = View.GONE
+          provider.bindToLifecycle(lifecycleOwner, cameraSelector, imageAnalysis)
+        }
+
         isCameraStarted = true
+        isAnalyzing.set(false)
         fpsWindowStartMs = SystemClock.uptimeMillis()
         fpsFrameCount = 0
-        forcePreviewLayout()
         onVisionReady(mapOf("ready" to true))
       } catch (e: Exception) {
         emitError("Failed to bind front camera: ${e.message}")
@@ -362,6 +373,7 @@ class BlinkVisionView(
 
   private fun stopCamera() {
     isCameraStarted = false
+    isAnalyzing.set(false)
     mainHandler.post {
       try {
         cameraProvider?.unbindAll()
