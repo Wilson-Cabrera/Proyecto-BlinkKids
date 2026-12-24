@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/button";
+import { ProfileBanner } from "@/components/profile-banner";
 import { ThemedText } from "@/components/themed-text";
 import { radius, shadows, spacing, useBrandColors } from "@/theme";
 
@@ -10,7 +11,7 @@ export function HomeScreen() {
   const brand = useBrandColors();
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: brand.canvas }]}>
+    <SafeAreaView edges={["top"]} style={[styles.safeArea, { backgroundColor: brand.canvas }]}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.content}
@@ -28,6 +29,8 @@ export function HomeScreen() {
             </ThemedText>
           </View>
         </View>
+
+        <ProfileBanner />
 
         <View style={styles.section}>
           <ThemedText variant="title" style={{ color: brand.textPrimary }}>
@@ -122,6 +125,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: spacing.mdLg,
+    paddingBottom: spacing.xl,
     gap: spacing.lg,
   },
   header: {
