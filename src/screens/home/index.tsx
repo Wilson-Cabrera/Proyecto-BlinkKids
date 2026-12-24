@@ -52,43 +52,19 @@ export function HomeScreen() {
           ]}
         >
           <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-            Laboratorio de Parpadeo (Fase 1)
-          </ThemedText>
-          <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
-            Probá en vivo la detección real de MediaPipe: FPS, cierre ocular izquierdo/derecho y
-            conteo de parpadeos completos e incompletos.
-          </ThemedText>
-          <Link href="/vision-lab" asChild>
-            <Button
-              title="Abrir cámara y probar"
-              variant="primary"
-              testID="home-open-vision-lab"
-            />
-          </Link>
-        </View>
-
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: brand.surface,
-              borderColor: brand.border,
-              boxShadow: shadows.card,
-            },
-          ]}
-        >
-          <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
             Análisis del Parpadeo
           </ThemedText>
           <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
-            Mirá un video breve mientras medimos cuántos parpadeos completos e incompletos hacés.
+            Calibración guiada de 5 segundos y lectura o seguimiento suave mientras medimos tus
+            parpadeos completos e incompletos.
           </ThemedText>
-          <Button
-            title="Próximamente (Fase 3)"
-            variant="ghost"
-            disabled
-            testID="home-start-blink-analysis"
-          />
+          <Link href="/test/blink-analysis" asChild>
+            <Button
+              title="Iniciar evaluación"
+              variant="primary"
+              testID="home-start-blink-analysis"
+            />
+          </Link>
         </View>
 
         <View
@@ -113,6 +89,31 @@ export function HomeScreen() {
             disabled
             testID="home-start-stability-test"
           />
+        </View>
+
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: brand.surface,
+              borderColor: brand.border,
+              boxShadow: shadows.card,
+            },
+          ]}
+        >
+          <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
+            Laboratorio de Parpadeo
+          </ThemedText>
+          <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
+            Herramienta técnica en vivo para probar FPS, encuadre y señal ocular de MediaPipe.
+          </ThemedText>
+          <Link href="/vision-lab" asChild>
+            <Button
+              title="Abrir laboratorio en vivo"
+              variant="secondary"
+              testID="home-open-vision-lab"
+            />
+          </Link>
         </View>
       </ScrollView>
     </SafeAreaView>

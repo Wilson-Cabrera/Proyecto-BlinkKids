@@ -1,3 +1,4 @@
+export * from "./blink/calibrator.ts";
 export * from "./blink/config.ts";
 export * from "./blink/detector.ts";
 export * from "./export/serializers.ts";

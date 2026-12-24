@@ -31,6 +31,13 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="test/blink-analysis"
+            options={{
+              title: "Análisis del Parpadeo",
+              headerBackButtonDisplayMode: "minimal",
+            }}
+          />
+          <Stack.Screen
             name="vision-lab"
             options={{
               title: "Laboratorio de Parpadeo",
