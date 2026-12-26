@@ -1,65 +1,115 @@
+import * as SplashScreen from "expo-splash-screen";
 import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router/react-navigation";
+import { router, useSegments } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { StatusBar } from "expo-status-bar";
-import { useColorScheme } from "react-native";
-import { DatabaseProvider } from "@/db";
+import { useEffect, useRef } from "react";
+import { StyleSheet, useColorScheme } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { DatabaseProvider, useDatabase } from "@/db";
 import { useBrandColors } from "@/theme";
 
-export default function RootLayout() {
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+function RootNavigator() {
   const brand = useBrandColors();
+  const { isReady, onboardingCompleted, profiles } = useDatabase();
+  const segments = useSegments();
+  const didCheckInitialOnboardingRef = useRef(false);
+
+  useEffect(() => {
+    if (!isReady) return;
+
+    SplashScreen.hideAsync().catch(() => {});
+
+    if (!didCheckInitialOnboardingRef.current) {
+      didCheckInitialOnboardingRef.current = true;
+      const onOnboarding = segments[0] === "onboarding";
+      if (!onboardingCompleted && profiles.length === 0 && !onOnboarding) {
+        router.replace("/onboarding");
+      }
+    }
+  }, [isReady, onboardingCompleted, profiles.length, segments]);
+
+  if (!isReady) {
+    return null;
+  }
+
+  return (
+    <Stack
+      screenOptions={{
+        headerShadowVisible: false,
+        headerStyle: { backgroundColor: brand.canvas },
+        headerTintColor: brand.textPrimary,
+        contentStyle: { backgroundColor: brand.canvas },
+      }}
+    >
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="onboarding"
+        options={{
+          headerShown: false,
+          gestureEnabled: false,
+          animation: "fade",
+        }}
+      />
+      <Stack.Screen
+        name="profile-form"
+        options={{
+          presentation: "modal",
+          title: "Perfil de paciente",
+          headerBackButtonDisplayMode: "minimal",
+        }}
+      />
+      <Stack.Screen
+        name="test/blink-analysis"
+        options={{
+          title: "Análisis del Parpadeo",
+          headerBackButtonDisplayMode: "minimal",
+        }}
+      />
+      <Stack.Screen
+        name="test/visual-stability"
+        options={{
+          title: "Visual Stability Test",
+          headerBackButtonDisplayMode: "minimal",
+        }}
+      />
+      <Stack.Screen
+        name="session/[id]"
+        options={{
+          title: "Detalle de sesión",
+          headerBackButtonDisplayMode: "minimal",
+        }}
+      />
+      <Stack.Screen
+        name="vision-lab"
+        options={{
+          title: "Laboratorio de Parpadeo",
+          headerBackButtonDisplayMode: "minimal",
+        }}
+      />
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
   const colorScheme = useColorScheme();
 
   return (
-    <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-      <DatabaseProvider>
-        <StatusBar style="auto" />
-        <Stack
-          screenOptions={{
-            headerShadowVisible: false,
-            headerStyle: { backgroundColor: brand.canvas },
-            headerTintColor: brand.textPrimary,
-            contentStyle: { backgroundColor: brand.canvas },
-          }}
-        >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="profile-form"
-            options={{
-              presentation: "modal",
-              title: "Perfil de paciente",
-              headerBackButtonDisplayMode: "minimal",
-            }}
-          />
-          <Stack.Screen
-            name="test/blink-analysis"
-            options={{
-              title: "Análisis del Parpadeo",
-              headerBackButtonDisplayMode: "minimal",
-            }}
-          />
-          <Stack.Screen
-            name="test/visual-stability"
-            options={{
-              title: "Visual Stability Test",
-              headerBackButtonDisplayMode: "minimal",
-            }}
-          />
-          <Stack.Screen
-            name="session/[id]"
-            options={{
-              title: "Detalle de sesión",
-              headerBackButtonDisplayMode: "minimal",
-            }}
-          />
-          <Stack.Screen
-            name="vision-lab"
-            options={{
-              title: "Laboratorio de Parpadeo",
-              headerBackButtonDisplayMode: "minimal",
-            }}
-          />
-        </Stack>
-      </DatabaseProvider>
-    </ThemeProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+        <DatabaseProvider>
+          <StatusBar style="auto" />
+          <RootNavigator />
+        </DatabaseProvider>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+});

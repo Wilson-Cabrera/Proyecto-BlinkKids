@@ -22,11 +22,13 @@ import {
 import {
   DEFAULT_RESEARCH_SETTINGS,
   getActiveProfileId,
+  getOnboardingCompleted,
   getResearchSettings,
   type ResearchSettings,
   resetResearchSettings,
   saveResearchSettings,
   setActiveProfileId,
+  setOnboardingCompleted,
 } from "./repositories/settings.ts";
 
 export interface DatabaseContextValue {
@@ -36,7 +38,9 @@ export interface DatabaseContextValue {
   profiles: ProfileWithStats[];
   activeProfile: ProfileWithStats | null;
   researchSettings: ResearchSettings;
+  onboardingCompleted: boolean;
   refreshData: () => Promise<void>;
+  completeOnboarding: () => Promise<void>;
   selectActiveProfile: (profileId: string | null) => Promise<void>;
   createAndSelectProfile: (input: CreateProfileInput) => Promise<Profile>;
   editProfile: (id: string, patch: UpdateProfileInput) => Promise<Profile | null>;
@@ -56,12 +60,14 @@ export function DatabaseProvider({ children }: PropsWithChildren) {
   const [researchSettings, setResearchSettings] = useState<ResearchSettings>(
     DEFAULT_RESEARCH_SETTINGS,
   );
+  const [onboardingCompleted, setOnboardingCompletedState] = useState(false);
 
   const loadSnapshot = useCallback(async (database: SqlDatabase) => {
-    const [loadedProfiles, storedActiveId, loadedSettings] = await Promise.all([
+    const [loadedProfiles, storedActiveId, loadedSettings, storedOnboarding] = await Promise.all([
       listProfilesWithStats(database),
       getActiveProfileId(database),
       getResearchSettings(database),
+      getOnboardingCompleted(database),
     ]);
 
     let resolvedActiveId = storedActiveId;
@@ -73,9 +79,12 @@ export function DatabaseProvider({ children }: PropsWithChildren) {
       await setActiveProfileId(database, resolvedActiveId);
     }
 
+    const resolvedOnboarding = storedOnboarding || loadedProfiles.length > 0;
+
     setProfiles(loadedProfiles);
     setActiveProfileIdState(resolvedActiveId);
     setResearchSettings(loadedSettings);
+    setOnboardingCompletedState(resolvedOnboarding);
   }, []);
 
   useEffect(() => {
@@ -114,6 +123,12 @@ export function DatabaseProvider({ children }: PropsWithChildren) {
     const database = await requireDb();
     await loadSnapshot(database);
   }, [loadSnapshot, requireDb]);
+
+  const completeOnboarding = useCallback(async () => {
+    const database = await requireDb();
+    await setOnboardingCompleted(database, true);
+    setOnboardingCompletedState(true);
+  }, [requireDb]);
 
   const selectActiveProfile = useCallback(
     async (profileId: string | null) => {
@@ -182,7 +197,9 @@ export function DatabaseProvider({ children }: PropsWithChildren) {
       profiles,
       activeProfile,
       researchSettings,
+      onboardingCompleted,
       refreshData,
+      completeOnboarding,
       selectActiveProfile,
       createAndSelectProfile,
       editProfile,
@@ -197,7 +214,9 @@ export function DatabaseProvider({ children }: PropsWithChildren) {
       profiles,
       activeProfile,
       researchSettings,
+      onboardingCompleted,
       refreshData,
+      completeOnboarding,
       selectActiveProfile,
       createAndSelectProfile,
       editProfile,

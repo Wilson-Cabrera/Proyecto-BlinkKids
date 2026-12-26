@@ -3,6 +3,7 @@ import { Link } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AppIcon } from "@/components/app-icon";
 import { Button } from "@/components/button";
 import { ThemedText } from "@/components/themed-text";
 import { type ResearchSettings, useDatabase } from "@/db";
@@ -337,9 +338,57 @@ export function SettingsScreen() {
                   onPress={handleRestoreDefaults}
                 />
               </View>
+
+              <View style={[styles.labBox, { backgroundColor: brand.canvas, borderColor: brand.border }]}>
+                <View style={styles.labHeader}>
+                  <AppIcon name="sliders" size={18} color={brand.primary} />
+                  <ThemedText variant="subhead" style={{ color: brand.textPrimary, fontWeight: "600" }}>
+                    Laboratorio de Parpadeo (Diagnóstico)
+                  </ThemedText>
+                </View>
+                <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                  Herramienta técnica en vivo para probar FPS, encuadre y señal ocular de MediaPipe.
+                </ThemedText>
+                <Link href="/vision-lab" asChild>
+                  <Button
+                    title="Abrir laboratorio en vivo"
+                    variant="secondary"
+                    size="sm"
+                    testID="settings-open-vision-lab"
+                  />
+                </Link>
+              </View>
             </View>
           ) : null}
         </View>
+
+        <Link href="/onboarding" asChild>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+            }}
+            style={({ pressed }) => [
+              styles.onboardingRow,
+              {
+                backgroundColor: brand.surface,
+                borderColor: brand.border,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+            testID="settings-replay-onboarding"
+          >
+            <View style={styles.profileInfo}>
+              <ThemedText variant="subhead" style={{ color: brand.textPrimary, fontWeight: "600" }}>
+                Ver bienvenida inicial
+              </ThemedText>
+              <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                Repasar la presentación de privacidad y primeros pasos de Blink Kids
+              </ThemedText>
+            </View>
+            <AppIcon name="chevron" size={16} color={brand.textSecondary} />
+          </Pressable>
+        </Link>
       </ScrollView>
     </SafeAreaView>
   );
@@ -594,5 +643,28 @@ const styles = StyleSheet.create({
   researchActions: {
     gap: spacing.sm,
     paddingTop: spacing.xs,
+  },
+  labBox: {
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  labHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  onboardingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: spacing.md,
+    borderRadius: radius.xl,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    gap: spacing.smMd,
   },
 });

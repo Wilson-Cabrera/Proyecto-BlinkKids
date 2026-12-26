@@ -4,6 +4,7 @@ import type { SqlDatabase } from "../driver.ts";
 
 const ACTIVE_PROFILE_KEY = "active_profile_id";
 const RESEARCH_SETTINGS_KEY = "research_settings";
+const ONBOARDING_COMPLETED_KEY = "onboarding_completed";
 
 export interface ResearchSettings {
   blinkThresholds: BlinkThresholds;
@@ -58,6 +59,19 @@ export async function setActiveProfileId(
   nowIso = new Date().toISOString(),
 ): Promise<void> {
   await setSetting(db, ACTIVE_PROFILE_KEY, profileId, nowIso);
+}
+
+export async function getOnboardingCompleted(db: SqlDatabase): Promise<boolean> {
+  const value = await getSetting<boolean>(db, ONBOARDING_COMPLETED_KEY);
+  return value === true;
+}
+
+export async function setOnboardingCompleted(
+  db: SqlDatabase,
+  completed: boolean,
+  nowIso = new Date().toISOString(),
+): Promise<void> {
+  await setSetting(db, ONBOARDING_COMPLETED_KEY, completed, nowIso);
 }
 
 export async function getResearchSettings(db: SqlDatabase): Promise<ResearchSettings> {
