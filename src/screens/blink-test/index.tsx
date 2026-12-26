@@ -18,6 +18,7 @@ import {
 } from "@/components/blink-stimulus";
 import { Button } from "@/components/button";
 import { CalibrationGuidanceCard } from "@/components/calibration-guidance-card";
+import { CompletionBadge } from "@/components/completion-badge";
 import { ThemedText } from "@/components/themed-text";
 import {
   BlinkCalibrator,
@@ -726,10 +727,11 @@ export function BlinkTestScreen() {
               { backgroundColor: brand.primarySoft, borderColor: brand.border },
             ]}
           >
-            <ThemedText variant="title" style={{ color: brand.primary }}>
+            <CompletionBadge accent={brand.primary} accentSoft={brand.surface} />
+            <ThemedText variant="title" style={{ color: brand.primary, textAlign: "center" }}>
               ¡Evaluación completada!
             </ThemedText>
-            <ThemedText variant="subhead" style={{ color: brand.textPrimary }}>
+            <ThemedText variant="subhead" style={{ color: brand.textPrimary, textAlign: "center" }}>
               Sesión guardada para {savedSession.profileCode} (
               {Math.round(savedSession.actualDurationMs / 1000)} s).
             </ThemedText>
@@ -998,7 +1000,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     borderCurve: "continuous",
     borderWidth: 1,
-    gap: spacing.xs,
+    alignItems: "center",
+    gap: spacing.sm,
   },
   metricsGrid: {
     flexDirection: "row",

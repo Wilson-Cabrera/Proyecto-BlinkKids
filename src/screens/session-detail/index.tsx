@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
+import { SegmentedControl, type SegmentedOption } from "@/components/segmented-control";
 import { SessionTimelineChart } from "@/components/session-timeline-chart";
 import { ThemedText } from "@/components/themed-text";
 import {
@@ -22,6 +23,11 @@ import {
 
 type ViewMode = "family" | "clinical";
 type ExportKind = "pdf" | "summary_csv" | "timeline_csv" | null;
+
+const VIEW_MODE_OPTIONS: readonly SegmentedOption<ViewMode>[] = [
+  { value: "family", label: "Resumen familiar" },
+  { value: "clinical", label: "Vista clínica" },
+];
 
 const STIMULUS_LABELS: Record<string, string> = {
   reading_discovery: "Lectura curiosa",
@@ -294,30 +300,12 @@ export function SessionDetailScreen() {
           ) : null}
         </View>
 
-        {/* Family / Clinical segmented switch */}
-        <View
-          style={[
-            styles.segmentedBar,
-            { backgroundColor: brand.surface, borderColor: brand.border },
-          ]}
-        >
-          <SegmentTab
-            label="Resumen familiar"
-            selected={viewMode === "family"}
-            onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
-              setViewMode("family");
-            }}
-          />
-          <SegmentTab
-            label="Vista clínica"
-            selected={viewMode === "clinical"}
-            onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
-              setViewMode("clinical");
-            }}
-          />
-        </View>
+        {/* Family / Clinical sliding segmented control */}
+        <SegmentedControl
+          options={VIEW_MODE_OPTIONS}
+          value={viewMode}
+          onChange={setViewMode}
+        />
 
         {viewMode === "family" ? (
           <>
@@ -839,42 +827,6 @@ export function SessionDetailScreen() {
   );
 }
 
-function SegmentTab({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  const brand = useBrandColors();
-  return (
-    <Pressable
-      accessibilityRole="tab"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.segmentTab,
-        {
-          backgroundColor: selected ? brand.primary : "transparent",
-          opacity: pressed ? 0.85 : 1,
-        },
-      ]}
-    >
-      <ThemedText
-        variant="subhead"
-        style={{
-          color: selected ? brand.onPrimary : brand.textSecondary,
-          fontWeight: selected ? "700" : "500",
-        }}
-      >
-        {label}
-      </ThemedText>
-    </Pressable>
-  );
-}
-
 function MetricTile({
   label,
   value,
@@ -959,22 +911,6 @@ const styles = StyleSheet.create({
     padding: spacing.smMd,
     borderRadius: radius.md,
     borderCurve: "continuous",
-  },
-  segmentedBar: {
-    flexDirection: "row",
-    padding: 4,
-    borderRadius: radius.lg,
-    borderCurve: "continuous",
-    borderWidth: 1,
-    gap: 4,
-  },
-  segmentTab: {
-    flex: 1,
-    minHeight: 42,
-    borderRadius: radius.md,
-    borderCurve: "continuous",
-    alignItems: "center",
-    justifyContent: "center",
   },
   metricsGrid: {
     flexDirection: "row",

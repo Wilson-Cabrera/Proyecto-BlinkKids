@@ -1,14 +1,45 @@
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import Animated, {
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
+import { AppIcon } from "@/components/app-icon";
 import { ThemedText } from "@/components/themed-text";
 import type { CalibrationSnapshot } from "@/core";
 import { radius, shadows, spacing, useBrandColors } from "@/theme";
 
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+
 export function CalibrationGuidanceCard({ snapshot }: { snapshot: CalibrationSnapshot | null }) {
   const brand = useBrandColors();
   const phase = snapshot?.phase ?? "FRAMING";
-  const progressPct = Math.round((snapshot?.phaseProgress ?? 0) * 100);
+  const progressRatio = Math.min(1, Math.max(0, snapshot?.phaseProgress ?? 0));
   const blinksDone = snapshot?.guidedBlinksCompleted ?? 0;
   const blinksTarget = snapshot?.guidedBlinksTarget ?? 3;
+
+  const [trackWidth, setTrackWidth] = useState(0);
+  const fillWidth = useSharedValue(0);
+
+  useEffect(() => {
+    if (trackWidth <= 0) return;
+    fillWidth.set(
+      withTiming(trackWidth * progressRatio, {
+        duration: 160,
+        easing: EASE_OUT,
+        reduceMotion: ReduceMotion.System,
+      }),
+    );
+  }, [fillWidth, progressRatio, trackWidth]);
+
+  const progressFillStyle = useAnimatedStyle(() => ({
+    width: fillWidth.get(),
+  }));
 
   const copy = {
     FRAMING: {
@@ -52,40 +83,71 @@ export function CalibrationGuidanceCard({ snapshot }: { snapshot: CalibrationSna
 
       {phase === "GUIDED_BLINKS" || phase === "COMPLETE" ? (
         <View style={styles.blinkDotsRow}>
-          {Array.from({ length: blinksTarget }).map((_, idx) => {
-            const filled = idx < blinksDone;
-            return (
-              <View
-                key={idx}
-                style={[
-                  styles.blinkDot,
-                  {
-                    backgroundColor: filled ? brand.success : brand.canvas,
-                    borderColor: filled ? brand.success : brand.border,
-                  },
-                ]}
-              >
-                <ThemedText
-                  variant="headline"
-                  style={{ color: filled ? brand.onPrimary : brand.textSecondary }}
-                >
-                  {idx + 1}
-                </ThemedText>
-              </View>
-            );
-          })}
+          {Array.from({ length: blinksTarget }).map((_, idx) => (
+            <GuidedBlinkDot key={idx} index={idx} filled={idx < blinksDone} />
+          ))}
         </View>
       ) : (
-        <View style={[styles.progressTrack, { backgroundColor: brand.border }]}>
-          <View
+        <View
+          onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+          style={[styles.progressTrack, { backgroundColor: brand.border }]}
+        >
+          <Animated.View
             style={[
               styles.progressFill,
-              { width: `${progressPct}%`, backgroundColor: brand.primary },
+              { backgroundColor: brand.primary },
+              progressFillStyle,
             ]}
           />
         </View>
       )}
     </View>
+  );
+}
+
+function GuidedBlinkDot({ index, filled }: { index: number; filled: boolean }) {
+  const brand = useBrandColors();
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(1);
+
+  useEffect(() => {
+    if (!filled || reducedMotion) {
+      scale.set(1);
+      return;
+    }
+    scale.set(0.9);
+    scale.set(
+      withSpring(1, {
+        duration: 320,
+        dampingRatio: 0.72,
+        reduceMotion: ReduceMotion.System,
+      }),
+    );
+  }, [filled, reducedMotion, scale]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() }],
+  }));
+
+  return (
+    <Animated.View
+      style={[
+        styles.blinkDot,
+        {
+          backgroundColor: filled ? brand.success : brand.canvas,
+          borderColor: filled ? brand.success : brand.border,
+        },
+        animStyle,
+      ]}
+    >
+      {filled ? (
+        <AppIcon name="check" size={20} color={brand.onPrimary} />
+      ) : (
+        <ThemedText variant="headline" style={{ color: brand.textSecondary }}>
+          {index + 1}
+        </ThemedText>
+      )}
+    </Animated.View>
   );
 }
 
@@ -115,9 +177,13 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: radius.full,
     overflow: "hidden",
+    position: "relative",
   },
   progressFill: {
-    height: "100%",
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
     borderRadius: radius.full,
   },
 });

@@ -1,9 +1,19 @@
-import { ActivityIndicator, Pressable, StyleProp, ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, StyleProp, StyleSheet, ViewStyle } from "react-native";
+import Animated, {
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { radius, spacing, useBrandColors } from "@/theme";
 import { ThemedText } from "./themed-text";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "sm" | "md" | "lg";
+
+const PRESS_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 const sizes = {
   sm: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, minHeight: 40 },
@@ -33,6 +43,9 @@ export function Button({
   testID,
 }: ButtonProps) {
   const brand = useBrandColors();
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(1);
+  const pressOpacity = useSharedValue(1);
 
   const paletteByVariant = {
     primary: { bg: brand.primary, fg: brand.onPrimary, border: "transparent" },
@@ -44,6 +57,36 @@ export function Button({
   const colorsForVariant = paletteByVariant[variant];
   const isDisabled = disabled || loading;
 
+  const handlePressIn = () => {
+    if (isDisabled) return;
+    pressOpacity.set(withTiming(0.86, { duration: 110, easing: PRESS_EASE_OUT }));
+    if (!reducedMotion) {
+      scale.set(
+        withTiming(0.97, {
+          duration: 110,
+          easing: PRESS_EASE_OUT,
+          reduceMotion: ReduceMotion.System,
+        }),
+      );
+    }
+  };
+
+  const handlePressOut = () => {
+    pressOpacity.set(withTiming(1, { duration: 120, easing: PRESS_EASE_OUT }));
+    scale.set(
+      withTiming(1, {
+        duration: 120,
+        easing: PRESS_EASE_OUT,
+        reduceMotion: ReduceMotion.System,
+      }),
+    );
+  };
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: isDisabled ? 0.45 : pressOpacity.get(),
+    transform: [{ scale: scale.get() }],
+  }));
+
   return (
     <Pressable
       testID={testID}
@@ -52,28 +95,40 @@ export function Button({
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        {
-          backgroundColor: colorsForVariant.bg,
-          borderColor: colorsForVariant.border,
-          borderWidth: variant === "ghost" ? 1 : 0,
-          borderRadius: radius.lg,
-          borderCurve: "continuous",
-          alignItems: "center",
-          justifyContent: "center",
-          opacity: isDisabled ? 0.45 : pressed ? 0.8 : 1,
-          ...sizes[size],
-        },
-        style,
-      ]}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      pressRetentionOffset={16}
+      style={style}
     >
-      {loading ? (
-        <ActivityIndicator color={colorsForVariant.fg} />
-      ) : (
-        <ThemedText variant="headline" style={{ color: colorsForVariant.fg }}>
-          {title}
-        </ThemedText>
-      )}
+      <Animated.View
+        style={[
+          styles.base,
+          {
+            backgroundColor: colorsForVariant.bg,
+            borderColor: colorsForVariant.border,
+            borderWidth: variant === "ghost" ? 1 : 0,
+            ...sizes[size],
+          },
+          animatedStyle,
+        ]}
+      >
+        {loading ? (
+          <ActivityIndicator color={colorsForVariant.fg} />
+        ) : (
+          <ThemedText variant="headline" style={{ color: colorsForVariant.fg }}>
+            {title}
+          </ThemedText>
+        )}
+      </Animated.View>
     </Pressable>
   );
 }
+
+const styles = StyleSheet.create({
+  base: {
+    borderRadius: radius.lg,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

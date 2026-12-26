@@ -6,6 +6,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
 import { StyleSheet, useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { useReducedMotion } from "react-native-reanimated";
 import { DatabaseProvider, useDatabase } from "@/db";
 import { useBrandColors } from "@/theme";
 
@@ -13,6 +14,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
   const brand = useBrandColors();
+  const reducedMotion = useReducedMotion();
   const { isReady, onboardingCompleted, profiles } = useDatabase();
   const segments = useSegments();
   const didCheckInitialOnboardingRef = useRef(false);
@@ -38,6 +40,7 @@ function RootNavigator() {
   return (
     <Stack
       screenOptions={{
+        animation: reducedMotion ? "fade" : "default",
         headerShadowVisible: false,
         headerStyle: { backgroundColor: brand.canvas },
         headerTintColor: brand.textPrimary,
