@@ -15,15 +15,13 @@ import {
 import { deleteSession, getSessionById, useDatabase } from "@/db";
 import { radius, shadows, spacing, useBrandColors } from "@/theme";
 import {
-  shareFriendlySessionReport,
-  shareSessionJson,
   shareSessionPdfReport,
   shareSessionSummaryCsv,
   shareSessionTimelineCsv,
 } from "@/utils/export-session";
 
 type ViewMode = "family" | "clinical";
-type ExportKind = "pdf" | "friendly" | "summary_csv" | "timeline_csv" | "json" | null;
+type ExportKind = "pdf" | "summary_csv" | "timeline_csv" | null;
 
 const STIMULUS_LABELS: Record<string, string> = {
   reading_discovery: "Lectura curiosa",
@@ -142,6 +140,7 @@ export function SessionDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>("family");
   const [exporting, setExporting] = useState<ExportKind>(null);
+  const [researchExportExpanded, setResearchExportExpanded] = useState(false);
   const [showAllEvents, setShowAllEvents] = useState(false);
 
   const loadSession = useCallback(async () => {
@@ -436,8 +435,8 @@ export function SessionDetailScreen() {
                 Compartir resultados
               </ThemedText>
               <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
-                Generá un informe clínico en PDF listo para tu oftalmólogo o historia clínica, o
-                enviá un resumen rápido en texto.
+                Generá un informe clínico en PDF con gráfico de parpadeo listo para enviar a tu
+                oftalmólogo o archivar en tu historia clínica.
               </ThemedText>
               <Button
                 title="Compartir informe clínico (PDF)"
@@ -449,17 +448,7 @@ export function SessionDetailScreen() {
                 testID="session-share-pdf-family"
               />
               <Button
-                title="Enviar resumen rápido en texto"
-                variant="secondary"
-                loading={exporting === "friendly"}
-                disabled={exporting !== null}
-                onPress={() =>
-                  runExport("friendly", () => shareFriendlySessionReport(session))
-                }
-                testID="session-share-friendly"
-              />
-              <Button
-                title="Ir a Vista clínica (CSV / JSON)"
+                title="Ver vista clínica detallada"
                 variant="ghost"
                 onPress={() => {
                   Haptics.selectionAsync().catch(() => {});
@@ -492,7 +481,7 @@ export function SessionDetailScreen() {
               />
             </View>
 
-            {/* Scientific export card */}
+            {/* Clinical & Research export card */}
             <View
               style={[
                 styles.card,
@@ -504,51 +493,87 @@ export function SessionDetailScreen() {
               ]}
             >
               <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-                Exportación clínica y científica
+                Informe y exportación
               </ThemedText>
               <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                PDF listo para historia clínica + archivos CSV/JSON compatibles con Excel, R, Python
-                y SPSS. Sin video ni imágenes faciales.
+                Informe A4 en PDF para historia clínica. Sin video ni fotografías del paciente.
               </ThemedText>
 
-              <View style={styles.exportButtons}>
-                <Button
-                  title="Exportar Informe Clínico (PDF)"
-                  variant="primary"
-                  loading={exporting === "pdf"}
-                  disabled={exporting !== null}
-                  onPress={() => runExport("pdf", () => shareSessionPdfReport(session))}
-                  testID="session-export-pdf"
-                />
-                <Button
-                  title="Exportar Resumen (CSV)"
-                  variant="secondary"
-                  loading={exporting === "summary_csv"}
-                  disabled={exporting !== null}
-                  onPress={() =>
-                    runExport("summary_csv", () => shareSessionSummaryCsv(session))
-                  }
-                  testID="session-export-summary-csv"
-                />
-                <Button
-                  title="Exportar Timeline sincronizado (CSV)"
-                  variant="secondary"
-                  loading={exporting === "timeline_csv"}
-                  disabled={exporting !== null}
-                  onPress={() =>
-                    runExport("timeline_csv", () => shareSessionTimelineCsv(session))
-                  }
-                  testID="session-export-timeline-csv"
-                />
-                <Button
-                  title="Exportar Paquete completo (JSON)"
-                  variant="ghost"
-                  loading={exporting === "json"}
-                  disabled={exporting !== null}
-                  onPress={() => runExport("json", () => shareSessionJson(session))}
-                  testID="session-export-json"
-                />
-              </View>
+              <Button
+                title="Exportar Informe Clínico (PDF)"
+                variant="primary"
+                size="lg"
+                loading={exporting === "pdf"}
+                disabled={exporting !== null}
+                onPress={() => runExport("pdf", () => shareSessionPdfReport(session))}
+                testID="session-export-pdf"
+              />
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: researchExportExpanded }}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setResearchExportExpanded((prev) => !prev);
+                }}
+                style={({ pressed }) => [
+                  styles.researchToggle,
+                  {
+                    backgroundColor: brand.canvas,
+                    borderColor: brand.border,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+                testID="session-toggle-research-export"
+              >
+                <View style={styles.researchToggleText}>
+                  <ThemedText variant="subhead" style={{ color: brand.textPrimary, fontWeight: "600" }}>
+                    Exportación para investigación (CSV)
+                  </ThemedText>
+                  <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                    Planillas compatibles con Excel, R y SPSS
+                  </ThemedText>
+                </View>
+                <ThemedText variant="caption" style={{ color: brand.primary, fontWeight: "700" }}>
+                  {researchExportExpanded ? "Ocultar" : "Mostrar"}
+                </ThemedText>
+              </Pressable>
+
+              {researchExportExpanded ? (
+                <View style={styles.researchDrawer}>
+                  <View style={styles.researchOption}>
+                    <Button
+                      title="Tabla resumen (CSV — Excel)"
+                      variant="secondary"
+                      loading={exporting === "summary_csv"}
+                      disabled={exporting !== null}
+                      onPress={() =>
+                        runExport("summary_csv", () => shareSessionSummaryCsv(session))
+                      }
+                      testID="session-export-summary-csv"
+                    />
+                    <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                      1 fila con los resultados totales de la sesión para comparar pacientes.
+                    </ThemedText>
+                  </View>
+
+                  <View style={styles.researchOption}>
+                    <Button
+                      title="Eventos segundo a segundo (CSV)"
+                      variant="ghost"
+                      loading={exporting === "timeline_csv"}
+                      disabled={exporting !== null}
+                      onPress={() =>
+                        runExport("timeline_csv", () => shareSessionTimelineCsv(session))
+                      }
+                      testID="session-export-timeline-csv"
+                    />
+                    <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                      Cada parpadeo y episodio de borrosidad sincronizados en milisegundos.
+                    </ThemedText>
+                  </View>
+                </View>
+              ) : null}
             </View>
 
             {/* Clinical blink metrics */}
@@ -966,8 +991,27 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
   },
-  exportButtons: {
+  researchToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: spacing.smMd,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderCurve: "continuous",
+    borderWidth: 1,
     gap: spacing.sm,
+  },
+  researchToggleText: {
+    flex: 1,
+    gap: 2,
+  },
+  researchDrawer: {
+    gap: spacing.md,
+    paddingTop: spacing.xs,
+  },
+  researchOption: {
+    gap: 4,
   },
   dataRow: {
     flexDirection: "row",

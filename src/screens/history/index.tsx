@@ -151,7 +151,7 @@ export function HistoryScreen() {
             <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
               {profiles.length === 0
                 ? "Creá primero un perfil de paciente para comenzar a registrar evaluaciones."
-                : "Cuando completes un Análisis del Parpadeo o un Visual Stability Test, vas a ver acá cada registro y podrás exportarlo en CSV o JSON."}
+                : "Cuando completes un Análisis del Parpadeo o un Visual Stability Test, vas a ver acá cada registro y podrás compartir su informe en PDF o exportarlo en CSV."}
             </ThemedText>
             {profiles.length === 0 ? (
               <Link href="/profile-form" asChild>
