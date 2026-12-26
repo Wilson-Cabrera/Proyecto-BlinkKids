@@ -2,7 +2,7 @@ import * as Device from "expo-device";
 import * as Haptics from "expo-haptics";
 import { Link, router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, BackHandler, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   BlinkFrameNativeEvent,
@@ -11,6 +11,7 @@ import {
   isBlinkVisionAvailable,
   requestCameraPermission,
 } from "@modules/blink-vision";
+import { AppIcon } from "@/components/app-icon";
 import { Button } from "@/components/button";
 import { CalibrationGuidanceCard } from "@/components/calibration-guidance-card";
 import { CompletionBadge } from "@/components/completion-badge";
@@ -346,6 +347,25 @@ export function StabilityTestScreen() {
     );
   }, [clearPendingTimers, finalizeSession]);
 
+  // Prevent accidental Android hardware back button exits during calibration or active test
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (stageRef.current === "RUNNING") {
+        handleCancelRunning();
+        return true;
+      }
+      if (stageRef.current === "CALIBRATING") {
+        clearPendingTimers();
+        calibratorRef.current = null;
+        stageRef.current = "SETUP";
+        setStage("SETUP");
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [clearPendingTimers, handleCancelRunning]);
+
   const handleReportBlur = useCallback(() => {
     const engine = stabilityEngineRef.current;
     const clock = clockRef.current;
@@ -605,16 +625,33 @@ export function StabilityTestScreen() {
 
       {stage === "SETUP" ? (
         <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View
-            style={[
-              styles.profilePillBar,
-              { backgroundColor: brand.secondarySoft, borderColor: brand.border },
-            ]}
-          >
-            <ThemedText variant="subhead" style={{ color: brand.secondary, fontWeight: "600" }}>
-              Evaluando a {activeProfile.code} ({activeProfile.ageYears} años
-              {activeProfile.wearsGlasses ? " · anteojos" : ""})
-            </ThemedText>
+          <View style={styles.setupIntro}>
+            <View
+              style={[
+                styles.profilePillBar,
+                { backgroundColor: brand.surfaceMuted, borderColor: brand.border },
+              ]}
+            >
+              <View style={[styles.profileDot, { backgroundColor: brand.secondary }]} />
+              <ThemedText variant="caption" style={{ color: brand.textPrimary, fontWeight: "700" }}>
+                {activeProfile.code}
+              </ThemedText>
+              <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                · {activeProfile.ageYears} años
+                {activeProfile.wearsGlasses ? " · anteojos" : ""}
+              </ThemedText>
+            </View>
+
+            <View
+              style={[
+                styles.howItWorksStrip,
+                { backgroundColor: brand.surface, borderColor: brand.border },
+              ]}
+            >
+              <StepLine number="1" text="Mirá el estímulo nítido con calma." />
+              <StepLine number="2" text='Si se ve borroso, tocá "Se ve borroso".' />
+              <StepLine number="3" text="Parpadeá cuando te avisemos y contanos si aclaró." />
+            </View>
           </View>
 
           {!nativeSupported ? (
@@ -638,7 +675,7 @@ export function StabilityTestScreen() {
             <View
               style={[
                 styles.card,
-                { backgroundColor: brand.surface, borderColor: brand.primary, boxShadow: shadows.card },
+                { backgroundColor: brand.surface, borderColor: brand.secondary, boxShadow: shadows.card },
               ]}
             >
               <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
@@ -650,42 +687,15 @@ export function StabilityTestScreen() {
               </ThemedText>
               <Button
                 title="Permitir cámara frontal"
-                variant="primary"
+                variant="secondarySolid"
                 onPress={handleRequestPermission}
               />
             </View>
           ) : null}
 
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: brand.surface, borderColor: brand.border, boxShadow: shadows.card },
-            ]}
-          >
-            <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-              ¿Cómo funciona esta prueba?
-            </ThemedText>
-            <View style={styles.stepsList}>
-              <StepLine number="1" text="Mirá con atención las letras, símbolos o texto nítido." />
-              <StepLine
-                number="2"
-                text='Si en algún momento se ve borroso, tocá el botón "Se ve borroso".'
-              />
-              <StepLine
-                number="3"
-                text="Te vamos a pedir un parpadeo y luego nos contás si volvió la nitidez."
-              />
-            </View>
-          </View>
-
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: brand.surface, borderColor: brand.border, boxShadow: shadows.card },
-            ]}
-          >
-            <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-              1. Elegí el estímulo nítido
+          <View style={styles.setupSection}>
+            <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
+              1 · Estímulo nítido
             </ThemedText>
             <View style={styles.optionStack}>
               {STABILITY_STIMULUS_OPTIONS.map((opt) => {
@@ -702,37 +712,48 @@ export function StabilityTestScreen() {
                     style={({ pressed }) => [
                       styles.stimulusOption,
                       {
-                        backgroundColor: selected ? brand.secondarySoft : brand.canvas,
+                        backgroundColor: selected ? brand.secondarySoft : brand.surface,
                         borderColor: selected ? brand.secondary : brand.border,
-                        opacity: pressed ? 0.8 : 1,
+                        borderWidth: selected ? 1.5 : 1,
+                        opacity: pressed ? 0.82 : 1,
                       },
                     ]}
                   >
-                    <ThemedText
-                      variant="headline"
-                      style={{ color: selected ? brand.secondary : brand.textPrimary }}
+                    <View style={styles.stimulusOptionText}>
+                      <ThemedText
+                        variant="headline"
+                        style={{ color: selected ? brand.secondary : brand.textPrimary }}
+                      >
+                        {opt.title}
+                      </ThemedText>
+                      <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                        {opt.subtitle}
+                      </ThemedText>
+                    </View>
+                    <View
+                      style={[
+                        styles.checkCircle,
+                        {
+                          backgroundColor: selected ? brand.secondary : "transparent",
+                          borderColor: selected ? brand.secondary : brand.border,
+                        },
+                      ]}
                     >
-                      {opt.title}
-                    </ThemedText>
-                    <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                      {opt.subtitle}
-                    </ThemedText>
+                      {selected ? (
+                        <AppIcon name="check" size={12} color={brand.onSecondary} />
+                      ) : null}
+                    </View>
                   </Pressable>
                 );
               })}
             </View>
           </View>
 
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: brand.surface, borderColor: brand.border, boxShadow: shadows.card },
-            ]}
-          >
-            <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-              2. Duración de la prueba
+          <View style={styles.setupSection}>
+            <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
+              2 · Duración de la prueba
             </ThemedText>
-            <View style={styles.durationRow}>
+            <View style={[styles.durationTrack, { backgroundColor: brand.surfaceMuted }]}>
               {DURATION_CHOICES_SEC.map((sec) => {
                 const selected = durationSec === sec;
                 return (
@@ -747,18 +768,21 @@ export function StabilityTestScreen() {
                     style={({ pressed }) => [
                       styles.durationChip,
                       {
-                        backgroundColor: selected ? brand.primary : brand.canvas,
-                        borderColor: selected ? brand.primary : brand.border,
+                        backgroundColor: selected ? brand.surface : "transparent",
+                        boxShadow: selected ? shadows.card : undefined,
                         opacity: pressed ? 0.8 : 1,
                       },
                     ]}
                   >
                     <ThemedText
                       variant="caption"
-                      style={{
-                        color: selected ? brand.onPrimary : brand.textPrimary,
-                        fontWeight: selected ? "700" : "500",
-                      }}
+                      style={[
+                        styles.tabularText,
+                        {
+                          color: selected ? brand.secondary : brand.textSecondary,
+                          fontWeight: selected ? "700" : "600",
+                        },
+                      ]}
                     >
                       {formatDurationChip(sec)}
                     </ThemedText>
@@ -767,13 +791,13 @@ export function StabilityTestScreen() {
               })}
             </View>
             <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-              Estándar clínico recomendado: 2 min. Podés elegir 30 s para una prueba breve.
+              Estándar clínico recomendado: 2 min · 30 s sirve para una prueba rápida.
             </ThemedText>
           </View>
 
           <Button
             title="Comenzar calibración guiada"
-            variant="primary"
+            variant="secondarySolid"
             size="lg"
             disabled={!permissionGranted}
             onPress={handleStartCalibration}
@@ -799,6 +823,7 @@ export function StabilityTestScreen() {
               size="sm"
               onPress={() => {
                 clearPendingTimers();
+                calibratorRef.current = null;
                 stageRef.current = "SETUP";
                 setStage("SETUP");
               }}
@@ -813,11 +838,17 @@ export function StabilityTestScreen() {
             <View style={styles.runningTopRow}>
               <View style={[styles.liveDotBadge, { backgroundColor: brand.secondarySoft }]}>
                 <View style={[styles.liveDot, { backgroundColor: brand.secondary }]} />
-                <ThemedText variant="caption" style={{ color: brand.secondary, fontWeight: "600" }}>
+                <ThemedText
+                  variant="caption"
+                  style={[styles.tabularText, { color: brand.secondary, fontWeight: "700" }]}
+                >
                   {liveBlinkCount} parp. · {episodesCount} ep.
                 </ThemedText>
               </View>
-              <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
+              <ThemedText
+                variant="headline"
+                style={[styles.tabularText, { color: brand.textPrimary }]}
+              >
                 {formatCountdown(plannedDurationMs - elapsedMs)}
               </ThemedText>
             </View>
@@ -871,18 +902,21 @@ export function StabilityTestScreen() {
                   style={({ pressed }) => [
                     styles.blurPrimaryButton,
                     {
-                      backgroundColor: brand.primary,
+                      backgroundColor: brand.secondary,
                       boxShadow: shadows.raised,
-                      opacity: pressed ? 0.85 : 1,
+                      opacity: pressed ? 0.86 : 1,
                     },
                   ]}
                 >
-                  <ThemedText variant="title" style={{ color: brand.onPrimary }}>
-                    Se ve borroso
-                  </ThemedText>
+                  <View style={styles.blurButtonTitleRow}>
+                    <AppIcon name="target" size={20} color={brand.onSecondary} />
+                    <ThemedText variant="title" style={{ color: brand.onSecondary }}>
+                      Se ve borroso
+                    </ThemedText>
+                  </View>
                   <ThemedText
                     variant="caption"
-                    style={{ color: brand.onPrimary, opacity: 0.9 }}
+                    style={{ color: brand.onSecondary, opacity: 0.9 }}
                   >
                     Tocá acá apenas notes que pierde nitidez
                   </ThemedText>
@@ -1203,7 +1237,10 @@ function SummaryTile({
   const brand = useBrandColors();
   return (
     <View style={[styles.summaryTile, { backgroundColor: brand.canvas, borderColor: brand.border }]}>
-      <ThemedText variant="headline" style={{ color: accent, textAlign: "center" }}>
+      <ThemedText
+        variant="stat"
+        style={{ color: accent, textAlign: "center", fontSize: 22, lineHeight: 26 }}
+      >
         {value}
       </ThemedText>
       <ThemedText variant="caption" style={{ color: brand.textSecondary, textAlign: "center" }}>
@@ -1226,12 +1263,33 @@ const styles = StyleSheet.create({
     padding: spacing.mdLg,
     gap: spacing.lg,
   },
+  setupIntro: {
+    gap: spacing.smMd,
+  },
   profilePillBar: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: spacing.smMd,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  profileDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radius.full,
+  },
+  howItWorksStrip: {
+    padding: spacing.md,
     borderRadius: radius.lg,
     borderCurve: "continuous",
     borderWidth: 1,
+    gap: spacing.sm,
+  },
+  setupSection: {
+    gap: spacing.smMd,
   },
   noticeBox: {
     padding: spacing.smMd,
@@ -1245,17 +1303,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: spacing.smMd,
   },
-  stepsList: {
-    gap: spacing.sm,
-  },
   stepRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.smMd,
   },
   stepNumber: {
-    width: 26,
-    height: 26,
+    width: 24,
+    height: 24,
     borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
@@ -1267,23 +1322,48 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   stimulusOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
     padding: spacing.md,
     borderRadius: radius.lg,
     borderCurve: "continuous",
-    borderWidth: 1,
-    gap: 4,
   },
-  durationRow: {
+  stimulusOptionText: {
+    flex: 1,
+    gap: 3,
+  },
+  checkCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: radius.full,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  durationTrack: {
     flexDirection: "row",
-    gap: spacing.sm,
+    padding: 4,
+    borderRadius: radius.lg,
+    borderCurve: "continuous",
+    gap: 4,
   },
   durationChip: {
     flex: 1,
     paddingVertical: spacing.smMd,
     borderRadius: radius.md,
     borderCurve: "continuous",
-    borderWidth: 1,
     alignItems: "center",
+    justifyContent: "center",
+  },
+  tabularText: {
+    fontVariant: ["tabular-nums"],
+  },
+  blurButtonTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
   },
   cameraVisibleWrapper: {
     height: 280,

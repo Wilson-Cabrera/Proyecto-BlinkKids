@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.util.Size
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -85,6 +86,7 @@ class BlinkVisionView(
   fun setActive(active: Boolean) {
     if (isDestroyed) return
     isActive = active
+    setKeepScreenOnFlag(active)
     if (active) {
       startPipelineIfReady()
     } else {
@@ -116,8 +118,21 @@ class BlinkVisionView(
   }
 
   override fun onDetachedFromWindow() {
+    setKeepScreenOnFlag(false)
     stopCamera()
     super.onDetachedFromWindow()
+  }
+
+  private fun setKeepScreenOnFlag(keepOn: Boolean) {
+    mainHandler.post {
+      keepScreenOn = keepOn
+      val window = appContext.currentActivity?.window ?: return@post
+      if (keepOn) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+      } else {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+      }
+    }
   }
 
   private fun hasCameraPermission(): Boolean {
@@ -395,6 +410,7 @@ class BlinkVisionView(
     if (isDestroyed) return
     isDestroyed = true
     isActive = false
+    setKeepScreenOnFlag(false)
     stopCamera()
     try {
       faceLandmarker?.close()

@@ -59,28 +59,31 @@ export function ProfileBanner() {
       : `${activeProfile.sessionsCount} sesiones guardadas`;
 
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: brand.surface, borderColor: brand.border, boxShadow: shadows.card },
-      ]}
-    >
-      <View style={styles.activeRow}>
-        <View style={[styles.avatar, { backgroundColor: brand.primarySoft }]}>
-          <ThemedText variant="headline" style={{ color: brand.primary }}>
+    <View style={styles.stripContainer}>
+      <View
+        style={[
+          styles.compactBar,
+          { backgroundColor: brand.surfaceMuted, borderColor: brand.border },
+        ]}
+      >
+        <View style={[styles.avatar, { backgroundColor: brand.primary }]}>
+          <ThemedText variant="subhead" style={{ color: brand.onPrimary, fontWeight: "700" }}>
             {activeProfile.code.slice(0, 2).toUpperCase()}
           </ThemedText>
         </View>
 
         <View style={styles.activeInfo}>
+          <View style={styles.nameRow}>
+            <ThemedText variant="headline" style={{ color: brand.textPrimary }} numberOfLines={1}>
+              {activeProfile.code}
+            </ThemedText>
+            <View style={[styles.ageBadge, { backgroundColor: brand.surface }]}>
+              <ThemedText variant="caption" style={{ color: brand.textSecondary, fontWeight: "600" }}>
+                {activeProfile.ageYears} años
+              </ThemedText>
+            </View>
+          </View>
           <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-            Perfil activo
-          </ThemedText>
-          <ThemedText variant="headline" style={{ color: brand.textPrimary }} numberOfLines={1}>
-            {activeProfile.code}
-          </ThemedText>
-          <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-            {activeProfile.ageYears} años ·{" "}
             {activeProfile.wearsGlasses ? "Usa anteojos" : "Sin anteojos"} · {sessionsLabel}
           </ThemedText>
         </View>
@@ -92,13 +95,14 @@ export function ProfileBanner() {
             style={({ pressed }) => [
               styles.addChip,
               {
-                backgroundColor: brand.primarySoft,
-                opacity: pressed ? 0.75 : 1,
+                backgroundColor: brand.surface,
+                borderColor: brand.border,
+                opacity: pressed ? 0.72 : 1,
               },
             ]}
           >
             <ThemedText variant="caption" style={{ color: brand.primary, fontWeight: "700" }}>
-              + Nuevo
+              + Perfil
             </ThemedText>
           </Pressable>
         </Link>
@@ -126,7 +130,7 @@ export function ProfileBanner() {
                 style={({ pressed }) => [
                   styles.profilePill,
                   {
-                    backgroundColor: isSelected ? brand.primary : brand.canvas,
+                    backgroundColor: isSelected ? brand.primary : brand.surface,
                     borderColor: isSelected ? brand.primary : brand.border,
                     opacity: pressed ? 0.8 : 1,
                   },
@@ -151,24 +155,32 @@ export function ProfileBanner() {
 }
 
 const styles = StyleSheet.create({
+  stripContainer: {
+    gap: spacing.sm,
+  },
+  compactBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.smMd,
+    paddingVertical: spacing.smMd,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.lg,
+    borderCurve: "continuous",
+    borderWidth: 1,
+  },
   card: {
-    padding: spacing.md,
+    padding: spacing.mdLg,
     borderRadius: radius.xl,
     borderCurve: "continuous",
     borderWidth: 1,
-    gap: spacing.smMd,
+    gap: spacing.md,
   },
   textGroup: {
     gap: spacing.xs,
   },
-  activeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.smMd,
-  },
   avatar: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
@@ -177,16 +189,26 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  ageBadge: {
+    paddingVertical: 2,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.full,
+  },
   addChip: {
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.smMd,
     borderRadius: radius.full,
-    minHeight: 36,
+    borderWidth: 1,
+    minHeight: 34,
     justifyContent: "center",
   },
   switcherRow: {
     gap: spacing.sm,
-    paddingTop: spacing.xs,
   },
   profilePill: {
     paddingVertical: spacing.xs,

@@ -2,7 +2,7 @@ import * as Device from "expo-device";
 import * as Haptics from "expo-haptics";
 import { Link, router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, BackHandler, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   BlinkFrameNativeEvent,
@@ -11,6 +11,7 @@ import {
   isBlinkVisionAvailable,
   requestCameraPermission,
 } from "@modules/blink-vision";
+import { AppIcon } from "@/components/app-icon";
 import {
   BLINK_STIMULUS_OPTIONS,
   BlinkStimulus,
@@ -290,6 +291,28 @@ export function BlinkTestScreen() {
     );
   }, [finalizeSession]);
 
+  // Prevent accidental Android hardware back button exits during calibration or active test
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (stageRef.current === "RUNNING") {
+        handleCancelRunning();
+        return true;
+      }
+      if (stageRef.current === "CALIBRATING") {
+        if (calibrationAutoStartTimerRef.current) {
+          clearTimeout(calibrationAutoStartTimerRef.current);
+          calibrationAutoStartTimerRef.current = null;
+        }
+        calibratorRef.current = null;
+        stageRef.current = "SETUP";
+        setStage("SETUP");
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [handleCancelRunning]);
+
   const handleBlinkFrame = useCallback(
     ({ nativeEvent }: { nativeEvent: BlinkFrameNativeEvent }) => {
       const currentStage = stageRef.current;
@@ -471,15 +494,25 @@ export function BlinkTestScreen() {
 
       {stage === "SETUP" ? (
         <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View
-            style={[
-              styles.profilePillBar,
-              { backgroundColor: brand.primarySoft, borderColor: brand.border },
-            ]}
-          >
-            <ThemedText variant="subhead" style={{ color: brand.primary, fontWeight: "600" }}>
-              Evaluando a {activeProfile.code} ({activeProfile.ageYears} años
-              {activeProfile.wearsGlasses ? " · anteojos" : ""})
+          <View style={styles.setupIntro}>
+            <View
+              style={[
+                styles.profilePillBar,
+                { backgroundColor: brand.surfaceMuted, borderColor: brand.border },
+              ]}
+            >
+              <View style={[styles.profileDot, { backgroundColor: brand.primary }]} />
+              <ThemedText variant="caption" style={{ color: brand.textPrimary, fontWeight: "700" }}>
+                {activeProfile.code}
+              </ThemedText>
+              <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                · {activeProfile.ageYears} años
+                {activeProfile.wearsGlasses ? " · anteojos" : ""}
+              </ThemedText>
+            </View>
+            <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
+              Primero hacemos una calibración guiada de 6 segundos y luego la medición corre en
+              silencio.
             </ThemedText>
           </View>
 
@@ -521,14 +554,9 @@ export function BlinkTestScreen() {
             </View>
           ) : null}
 
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: brand.surface, borderColor: brand.border, boxShadow: shadows.card },
-            ]}
-          >
-            <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-              1. Elegí la actividad visual
+          <View style={styles.setupSection}>
+            <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
+              1 · Actividad visual
             </ThemedText>
             <View style={styles.optionStack}>
               {BLINK_STIMULUS_OPTIONS.map((opt) => {
@@ -545,37 +573,46 @@ export function BlinkTestScreen() {
                     style={({ pressed }) => [
                       styles.stimulusOption,
                       {
-                        backgroundColor: selected ? brand.primarySoft : brand.canvas,
+                        backgroundColor: selected ? brand.primarySoft : brand.surface,
                         borderColor: selected ? brand.primary : brand.border,
-                        opacity: pressed ? 0.8 : 1,
+                        borderWidth: selected ? 1.5 : 1,
+                        opacity: pressed ? 0.82 : 1,
                       },
                     ]}
                   >
-                    <ThemedText
-                      variant="headline"
-                      style={{ color: selected ? brand.primary : brand.textPrimary }}
+                    <View style={styles.stimulusOptionText}>
+                      <ThemedText
+                        variant="headline"
+                        style={{ color: selected ? brand.primary : brand.textPrimary }}
+                      >
+                        {opt.title}
+                      </ThemedText>
+                      <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                        {opt.subtitle}
+                      </ThemedText>
+                    </View>
+                    <View
+                      style={[
+                        styles.checkCircle,
+                        {
+                          backgroundColor: selected ? brand.primary : "transparent",
+                          borderColor: selected ? brand.primary : brand.border,
+                        },
+                      ]}
                     >
-                      {opt.title}
-                    </ThemedText>
-                    <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                      {opt.subtitle}
-                    </ThemedText>
+                      {selected ? <AppIcon name="check" size={12} color={brand.onPrimary} /> : null}
+                    </View>
                   </Pressable>
                 );
               })}
             </View>
           </View>
 
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: brand.surface, borderColor: brand.border, boxShadow: shadows.card },
-            ]}
-          >
-            <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-              2. Duración de la prueba
+          <View style={styles.setupSection}>
+            <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
+              2 · Duración de la prueba
             </ThemedText>
-            <View style={styles.durationRow}>
+            <View style={[styles.durationTrack, { backgroundColor: brand.surfaceMuted }]}>
               {DURATION_CHOICES_SEC.map((sec) => {
                 const selected = durationSec === sec;
                 return (
@@ -590,18 +627,21 @@ export function BlinkTestScreen() {
                     style={({ pressed }) => [
                       styles.durationChip,
                       {
-                        backgroundColor: selected ? brand.primary : brand.canvas,
-                        borderColor: selected ? brand.primary : brand.border,
+                        backgroundColor: selected ? brand.surface : "transparent",
+                        boxShadow: selected ? shadows.card : undefined,
                         opacity: pressed ? 0.8 : 1,
                       },
                     ]}
                   >
                     <ThemedText
                       variant="caption"
-                      style={{
-                        color: selected ? brand.onPrimary : brand.textPrimary,
-                        fontWeight: selected ? "700" : "500",
-                      }}
+                      style={[
+                        styles.tabularText,
+                        {
+                          color: selected ? brand.primary : brand.textSecondary,
+                          fontWeight: selected ? "700" : "600",
+                        },
+                      ]}
                     >
                       {formatDurationChip(sec)}
                     </ThemedText>
@@ -610,7 +650,7 @@ export function BlinkTestScreen() {
               })}
             </View>
             <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-              Estándar clínico recomendado: 2 min. Podés usar 30 s para hacer una prueba rápida.
+              Estándar clínico recomendado: 2 min · 30 s sirve para una prueba rápida.
             </ThemedText>
           </View>
 
@@ -641,6 +681,11 @@ export function BlinkTestScreen() {
               variant="ghost"
               size="sm"
               onPress={() => {
+                if (calibrationAutoStartTimerRef.current) {
+                  clearTimeout(calibrationAutoStartTimerRef.current);
+                  calibrationAutoStartTimerRef.current = null;
+                }
+                calibratorRef.current = null;
                 stageRef.current = "SETUP";
                 setStage("SETUP");
               }}
@@ -655,11 +700,17 @@ export function BlinkTestScreen() {
             <View style={styles.runningTopRow}>
               <View style={[styles.liveDotBadge, { backgroundColor: brand.primarySoft }]}>
                 <View style={[styles.liveDot, { backgroundColor: brand.primary }]} />
-                <ThemedText variant="caption" style={{ color: brand.primary, fontWeight: "600" }}>
+                <ThemedText
+                  variant="caption"
+                  style={[styles.tabularText, { color: brand.primary, fontWeight: "700" }]}
+                >
                   Midiendo en silencio · {liveBlinkCount}
                 </ThemedText>
               </View>
-              <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
+              <ThemedText
+                variant="headline"
+                style={[styles.tabularText, { color: brand.textPrimary }]}
+              >
                 {formatCountdown(plannedDurationMs - elapsedMs)}
               </ThemedText>
             </View>
@@ -833,7 +884,7 @@ function SummaryTile({
   const brand = useBrandColors();
   return (
     <View style={[styles.summaryTile, { backgroundColor: brand.canvas, borderColor: brand.border }]}>
-      <ThemedText variant="headline" style={{ color: accent }}>
+      <ThemedText variant="stat" style={{ color: accent, fontSize: 22, lineHeight: 26 }}>
         {value}
       </ThemedText>
       <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
@@ -856,12 +907,26 @@ const styles = StyleSheet.create({
     padding: spacing.mdLg,
     gap: spacing.lg,
   },
+  setupIntro: {
+    gap: spacing.sm,
+  },
   profilePillBar: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.lg,
-    borderCurve: "continuous",
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: spacing.smMd,
+    borderRadius: radius.full,
     borderWidth: 1,
+  },
+  profileDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radius.full,
+  },
+  setupSection: {
+    gap: spacing.smMd,
   },
   noticeBox: {
     padding: spacing.smMd,
@@ -879,23 +944,43 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   stimulusOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
     padding: spacing.md,
     borderRadius: radius.lg,
     borderCurve: "continuous",
-    borderWidth: 1,
-    gap: 4,
   },
-  durationRow: {
+  stimulusOptionText: {
+    flex: 1,
+    gap: 3,
+  },
+  checkCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: radius.full,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  durationTrack: {
     flexDirection: "row",
-    gap: spacing.sm,
+    padding: 4,
+    borderRadius: radius.lg,
+    borderCurve: "continuous",
+    gap: 4,
   },
   durationChip: {
     flex: 1,
     paddingVertical: spacing.smMd,
     borderRadius: radius.md,
     borderCurve: "continuous",
-    borderWidth: 1,
     alignItems: "center",
+    justifyContent: "center",
+  },
+  tabularText: {
+    fontVariant: ["tabular-nums"],
   },
   cameraVisibleWrapper: {
     height: 280,

@@ -839,7 +839,10 @@ function MetricTile({
   const brand = useBrandColors();
   return (
     <View style={[styles.metricTile, { backgroundColor: brand.canvas, borderColor: brand.border }]}>
-      <ThemedText variant="headline" style={{ color: accent, textAlign: "center" }}>
+      <ThemedText
+        variant="stat"
+        style={{ color: accent, textAlign: "center", fontSize: 22, lineHeight: 26 }}
+      >
         {value}
       </ThemedText>
       <ThemedText variant="caption" style={{ color: brand.textSecondary, textAlign: "center" }}>

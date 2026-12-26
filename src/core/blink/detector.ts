@@ -54,6 +54,21 @@ interface ActiveBlinkState {
 }
 
 /**
+ * Adaptive EMA time constant (ms) for real-time camera streams (24-60 FPS).
+ * Light enough to preserve fast incomplete blink peaks while suppressing 1-frame jitter.
+ */
+const SMOOTHING_TAU_MS = 16;
+
+/** Only apply temporal EMA when consecutive frames arrive within 60 ms (>= ~16 FPS). */
+const MAX_SMOOTHING_DT_MS = 60;
+
+/**
+ * Tolerate brief tracking dropouts (e.g. 1-2 frames of glasses glare at peak closure)
+ * before discarding an in-progress blink candidate.
+ */
+const MAX_BLINK_FACE_GAP_MS = 100;
+
+/**
  * Streaming hysteresis blink detector.
  * Processes eye closure samples sequentially in O(1) time and memory per frame.
  */
@@ -71,6 +86,9 @@ export class BlinkDetector {
   private lastTimestampMs: number | null = null;
   private trackedDurationMs = 0;
   private lastValidFrameMs: number | null = null;
+
+  private smoothedLeft: number | null = null;
+  private smoothedRight: number | null = null;
 
   constructor(options: BlinkDetectorOptions) {
     this.calibration = options.calibration;
@@ -93,32 +111,54 @@ export class BlinkDetector {
       sample.faceDetected && sample.rawLeft !== null && sample.rawRight !== null;
 
     if (!hasValidEyes) {
-      // Face lost: cancel any half-open transient to avoid corrupt duration measurements
-      this.activeBlink = null;
-      this.lastValidFrameMs = null;
+      const gapMs = this.lastValidFrameMs !== null ? t - this.lastValidFrameMs : Infinity;
+      if (gapMs > MAX_BLINK_FACE_GAP_MS) {
+        // Extended face loss: cancel any half-open transient and reset temporal filter
+        this.activeBlink = null;
+        this.lastValidFrameMs = null;
+        this.smoothedLeft = null;
+        this.smoothedRight = null;
+      }
       return null;
     }
 
     this.validFrames += 1;
-    if (this.lastValidFrameMs !== null && t >= this.lastValidFrameMs) {
-      const delta = t - this.lastValidFrameMs;
-      // Guard against huge gaps (> 500ms means tracking resumed after interruption)
-      if (delta <= 500) {
-        this.trackedDurationMs += delta;
-      }
+    const prevValidMs = this.lastValidFrameMs;
+    const dt = prevValidMs !== null && t >= prevValidMs ? t - prevValidMs : null;
+
+    if (dt !== null && dt <= 500) {
+      this.trackedDurationMs += dt;
     }
     this.lastValidFrameMs = t;
 
-    const normLeft = normalizeClosure(
+    const rawNormLeft = normalizeClosure(
       sample.rawLeft!,
       this.calibration.baselineOpenLeft,
       this.calibration.baselineClosedLeft,
     );
-    const normRight = normalizeClosure(
+    const rawNormRight = normalizeClosure(
       sample.rawRight!,
       this.calibration.baselineOpenRight,
       this.calibration.baselineClosedRight,
     );
+
+    let normLeft = rawNormLeft;
+    let normRight = rawNormRight;
+
+    if (
+      dt !== null &&
+      dt > 0 &&
+      dt <= MAX_SMOOTHING_DT_MS &&
+      this.smoothedLeft !== null &&
+      this.smoothedRight !== null
+    ) {
+      const alpha = 1 - Math.exp(-dt / SMOOTHING_TAU_MS);
+      normLeft = alpha * rawNormLeft + (1 - alpha) * this.smoothedLeft;
+      normRight = alpha * rawNormRight + (1 - alpha) * this.smoothedRight;
+    }
+
+    this.smoothedLeft = normLeft;
+    this.smoothedRight = normRight;
     const closureMean = (normLeft + normRight) / 2;
 
     const { thresholds } = this.calibration;

@@ -108,4 +108,64 @@ describe("BlinkDetector", () => {
     assert.equal(summary.trackingValidRatio, 0.4);
     assert.equal(summary.lowQualityWarning, true);
   });
+
+  it("tolerates a brief 1-frame face dropout mid-blink (e.g. glasses glare) without losing the blink", () => {
+    const calibration = createDefaultCalibration("2026-12-26T12:00:00.000Z");
+    calibration.baselineOpenLeft = 0;
+    calibration.baselineOpenRight = 0;
+    calibration.baselineClosedLeft = 1;
+    calibration.baselineClosedRight = 1;
+
+    const detector = new BlinkDetector({ calibration });
+
+    detector.pushSample({ timestampMs: 0, rawLeft: 0.04, rawRight: 0.04, faceDetected: true });
+    detector.pushSample({ timestampMs: 33, rawLeft: 0.35, rawRight: 0.35, faceDetected: true });
+    detector.pushSample({ timestampMs: 66, rawLeft: 0.92, rawRight: 0.92, faceDetected: true });
+    // Single dropped frame at peak closure (33 ms gap)
+    detector.pushSample({ timestampMs: 99, rawLeft: null, rawRight: null, faceDetected: false });
+    detector.pushSample({ timestampMs: 132, rawLeft: 0.45, rawRight: 0.45, faceDetected: true });
+    const ev = detector.pushSample({
+      timestampMs: 165,
+      rawLeft: 0.05,
+      rawRight: 0.05,
+      faceDetected: true,
+    });
+
+    assert.ok(ev);
+    assert.equal(ev.classification, "complete");
+    assert.equal(ev.durationMs, 132);
+    assert.equal(detector.getEvents().length, 1);
+  });
+
+  it("applies light 60 FPS EMA smoothing to prevent premature blink splitting on threshold jitter", () => {
+    const calibration = createDefaultCalibration("2026-12-26T12:00:00.000Z");
+    calibration.baselineOpenLeft = 0;
+    calibration.baselineOpenRight = 0;
+    calibration.baselineClosedLeft = 1;
+    calibration.baselineClosedRight = 1;
+
+    const detector = new BlinkDetector({ calibration });
+
+    // Realistic 60 FPS incomplete blink with a 1-frame noisy dip right below 0.15 mid-blink
+    const frames: [number, number][] = [
+      [0, 0.04],
+      [16, 0.04],
+      [32, 0.30],
+      [48, 0.55],
+      [64, 0.60],
+      [80, 0.12], // brief 1-frame jitter dip that raw thresholding would split
+      [96, 0.48],
+      [112, 0.25],
+      [128, 0.06],
+      [144, 0.04],
+    ];
+
+    for (const [t, val] of frames) {
+      detector.pushSample({ timestampMs: t, rawLeft: val, rawRight: val, faceDetected: true });
+    }
+
+    const events = detector.getEvents();
+    assert.equal(events.length, 1);
+    assert.equal(events[0].classification, "incomplete");
+  });
 });

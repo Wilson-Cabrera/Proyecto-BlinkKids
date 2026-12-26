@@ -15,10 +15,26 @@ class BlinkVisionView: ExpoView {
   }
 
   func setActive(_ active: Bool) {
+    DispatchQueue.main.async {
+      UIApplication.shared.isIdleTimerDisabled = active
+    }
     if active {
       onVisionError([
         "message": "El motor nativo de visión iOS se activará en la fase de compilación con Xcode/SPM."
       ])
+    }
+  }
+
+  override func removeFromSuperview() {
+    DispatchQueue.main.async {
+      UIApplication.shared.isIdleTimerDisabled = false
+    }
+    super.removeFromSuperview()
+  }
+
+  deinit {
+    DispatchQueue.main.async {
+      UIApplication.shared.isIdleTimerDisabled = false
     }
   }
 

@@ -10,7 +10,13 @@ import Animated, {
 import { radius, spacing, useBrandColors } from "@/theme";
 import { ThemedText } from "./themed-text";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type ButtonVariant =
+  | "primary"
+  | "secondary"
+  | "secondarySolid"
+  | "inverted"
+  | "ghost"
+  | "danger";
 export type ButtonSize = "sm" | "md" | "lg";
 
 const PRESS_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
@@ -50,6 +56,8 @@ export function Button({
   const paletteByVariant = {
     primary: { bg: brand.primary, fg: brand.onPrimary, border: "transparent" },
     secondary: { bg: brand.secondarySoft, fg: brand.secondary, border: "transparent" },
+    secondarySolid: { bg: brand.secondary, fg: brand.onSecondary, border: "transparent" },
+    inverted: { bg: brand.heroButtonBg, fg: brand.heroButtonFg, border: "transparent" },
     ghost: { bg: "transparent", fg: brand.primary, border: brand.border },
     danger: { bg: brand.danger, fg: brand.onPrimary, border: "transparent" },
   } as const;
