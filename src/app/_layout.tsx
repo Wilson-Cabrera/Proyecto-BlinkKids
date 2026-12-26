@@ -11,6 +11,8 @@ import { useReducedMotion } from "react-native-reanimated";
 import { DatabaseProvider, useDatabase } from "@/db";
 import { useBrandColors } from "@/theme";
 
+export { ErrorBoundary } from "expo-router";
+
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
