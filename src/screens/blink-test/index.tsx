@@ -17,6 +17,7 @@ import {
   type BlinkStimulusId,
 } from "@/components/blink-stimulus";
 import { Button } from "@/components/button";
+import { CalibrationGuidanceCard } from "@/components/calibration-guidance-card";
 import { ThemedText } from "@/components/themed-text";
 import {
   BlinkCalibrator,
@@ -81,7 +82,7 @@ export function BlinkTestScreen() {
 
   const sessionStartWallIsoRef = useRef<string>("");
   const sessionOriginPerfMsRef = useRef<number>(0);
-  const firstRunFrameMsRef = useRef<number | null>(null);
+  const nativeClockOffsetMsRef = useRef<number | null>(null);
   const lastFaceSeenPerfMsRef = useRef<number>(0);
   const fpsSumRef = useRef(0);
   const fpsSamplesRef = useRef(0);
@@ -119,7 +120,7 @@ export function BlinkTestScreen() {
       sessionOriginPerfMsRef.current = nowPerf;
       lastFaceSeenPerfMsRef.current = nowPerf;
       sessionStartWallIsoRef.current = new Date().toISOString();
-      firstRunFrameMsRef.current = null;
+      nativeClockOffsetMsRef.current = null;
       fpsSumRef.current = 0;
       fpsSamplesRef.current = 0;
       isFinalizingRef.current = false;
@@ -336,13 +337,18 @@ export function BlinkTestScreen() {
         const detector = detectorRef.current;
         if (!detector) return;
 
-        if (firstRunFrameMsRef.current === null) {
-          firstRunFrameMsRef.current = nativeEvent.timestampMs;
+        const nowPerf = performance.now();
+        if (nativeClockOffsetMsRef.current === null) {
+          const elapsedAtFirstFrame = Math.max(0, nowPerf - sessionOriginPerfMsRef.current);
+          nativeClockOffsetMsRef.current = nativeEvent.timestampMs - elapsedAtFirstFrame;
         }
-        const relativeMs = Math.max(0, nativeEvent.timestampMs - firstRunFrameMsRef.current);
+        const relativeMs = Math.max(
+          0,
+          Math.round(nativeEvent.timestampMs - nativeClockOffsetMsRef.current),
+        );
 
         if (nativeEvent.faceDetected) {
-          lastFaceSeenPerfMsRef.current = performance.now();
+          lastFaceSeenPerfMsRef.current = nowPerf;
         }
         if (nativeEvent.fps > 0) {
           fpsSumRef.current += nativeEvent.fps;
@@ -803,92 +809,6 @@ export function BlinkTestScreen() {
   );
 }
 
-function CalibrationGuidanceCard({ snapshot }: { snapshot: CalibrationSnapshot | null }) {
-  const brand = useBrandColors();
-  const phase = snapshot?.phase ?? "FRAMING";
-  const progressPct = Math.round((snapshot?.phaseProgress ?? 0) * 100);
-  const blinksDone = snapshot?.guidedBlinksCompleted ?? 0;
-  const blinksTarget = snapshot?.guidedBlinksTarget ?? 3;
-
-  const copy = {
-    FRAMING: {
-      step: "Paso 1 de 3 · Encuadre",
-      title: "Ubicá tu cara dentro del óvalo",
-      body: "Cuando el borde se ponga verde, quedate quieto un segundo para calibrar tus ojos.",
-    },
-    OPEN_BASELINE: {
-      step: "Paso 2 de 3 · Ojos abiertos",
-      title: "Mirá al frente normalmente (2 s)",
-      body: "Mantené tus ojos abiertos y relajados mientras medimos tu línea base.",
-    },
-    GUIDED_BLINKS: {
-      step: "Paso 3 de 3 · Parpadeos guiados",
-      title: `Hacé ${blinksTarget} parpadeos completos suaves`,
-      body: "Cerrá y abrí los ojos naturalmente tres veces para calibrar tu cierre completo.",
-    },
-    COMPLETE: {
-      step: "¡Calibración lista!",
-      title: "Iniciando evaluación...",
-      body: "Ajustamos los umbrales a tus ojos. La prueba comienza ahora.",
-    },
-  }[phase];
-
-  return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: brand.surface, borderColor: brand.border, boxShadow: shadows.card },
-      ]}
-    >
-      <ThemedText variant="caption" style={{ color: brand.primary, fontWeight: "700" }}>
-        {copy.step}
-      </ThemedText>
-      <ThemedText variant="title" style={{ color: brand.textPrimary }}>
-        {copy.title}
-      </ThemedText>
-      <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
-        {copy.body}
-      </ThemedText>
-
-      {phase === "GUIDED_BLINKS" || phase === "COMPLETE" ? (
-        <View style={styles.blinkDotsRow}>
-          {Array.from({ length: blinksTarget }).map((_, idx) => {
-            const filled = idx < blinksDone;
-            return (
-              <View
-                key={idx}
-                style={[
-                  styles.blinkDot,
-                  {
-                    backgroundColor: filled ? brand.success : brand.canvas,
-                    borderColor: filled ? brand.success : brand.border,
-                  },
-                ]}
-              >
-                <ThemedText
-                  variant="headline"
-                  style={{ color: filled ? brand.onPrimary : brand.textSecondary }}
-                >
-                  {idx + 1}
-                </ThemedText>
-              </View>
-            );
-          })}
-        </View>
-      ) : (
-        <View style={[styles.progressTrack, { backgroundColor: brand.border }]}>
-          <View
-            style={[
-              styles.progressFill,
-              { width: `${progressPct}%`, backgroundColor: brand.primary },
-            ]}
-          />
-        </View>
-      )}
-    </View>
-  );
-}
-
 function SummaryTile({
   label,
   value,
@@ -1018,20 +938,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     gap: spacing.sm,
-  },
-  blinkDotsRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  blinkDot: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.full,
-    borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
   },
   runningContainer: {
     flex: 1,

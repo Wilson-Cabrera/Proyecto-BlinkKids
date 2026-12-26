@@ -72,8 +72,8 @@ export function HomeScreen() {
             styles.card,
             {
               backgroundColor: brand.surface,
-              borderColor: brand.border,
-              boxShadow: shadows.card,
+              borderColor: brand.secondary,
+              boxShadow: shadows.raised,
             },
           ]}
         >
@@ -83,12 +83,13 @@ export function HomeScreen() {
           <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
             Contanos cuándo ves borroso y si parpadear te ayuda a recuperar la nitidez al instante.
           </ThemedText>
-          <Button
-            title="Próximamente (Fase 4)"
-            variant="ghost"
-            disabled
-            testID="home-start-stability-test"
-          />
+          <Link href="/test/visual-stability" asChild>
+            <Button
+              title="Iniciar prueba"
+              variant="primary"
+              testID="home-start-stability-test"
+            />
+          </Link>
         </View>
 
         <View

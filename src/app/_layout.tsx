@@ -38,6 +38,13 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="test/visual-stability"
+            options={{
+              title: "Visual Stability Test",
+              headerBackButtonDisplayMode: "minimal",
+            }}
+          />
+          <Stack.Screen
             name="vision-lab"
             options={{
               title: "Laboratorio de Parpadeo",
