@@ -1,12 +1,13 @@
 import * as Haptics from "expo-haptics";
 import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
 import { ThemedText } from "@/components/themed-text";
-import { listSessionSummaries, type SessionListItem, useDatabase } from "@/db";
+import { listFullSessions, listSessionSummaries, type SessionListItem, useDatabase } from "@/db";
 import { radius, shadows, spacing, useBrandColors } from "@/theme";
+import { shareSessionsBulkSummaryCsv } from "@/utils/export-session";
 
 type FilterMode = "active" | "all";
 
@@ -36,6 +37,7 @@ export function HistoryScreen() {
   const [filterMode, setFilterMode] = useState<FilterMode>("active");
   const [sessions, setSessions] = useState<SessionListItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [exportingBulk, setExportingBulk] = useState(false);
 
   const loadSessions = useCallback(async () => {
     if (!db) return;
@@ -61,6 +63,23 @@ export function HistoryScreen() {
     await refreshData();
     await loadSessions();
   }, [loadSessions, refreshData]);
+
+  const handleExportBulkCsv = useCallback(async () => {
+    if (!db || sessions.length === 0) return;
+    setExportingBulk(true);
+    try {
+      Haptics.selectionAsync().catch(() => {});
+      const profileId = filterMode === "active" && activeProfile ? activeProfile.id : undefined;
+      const scopeLabel = filterMode === "active" && activeProfile ? activeProfile.code : "todos";
+      const fullSessions = await listFullSessions(db, { profileId });
+      await shareSessionsBulkSummaryCsv(fullSessions, scopeLabel);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "No se pudo exportar el archivo CSV.";
+      Alert.alert("Error al exportar", msg);
+    } finally {
+      setExportingBulk(false);
+    }
+  }, [activeProfile, db, filterMode, sessions.length]);
 
   return (
     <SafeAreaView edges={["top"]} style={[styles.safeArea, { backgroundColor: brand.canvas }]}>
@@ -106,6 +125,17 @@ export function HistoryScreen() {
               }}
             />
           </View>
+        ) : null}
+
+        {sessions.length > 0 ? (
+          <Button
+            title={`Exportar resumen CSV (${sessions.length} ${sessions.length === 1 ? "sesión" : "sesiones"})`}
+            variant="secondary"
+            loading={exportingBulk}
+            disabled={exportingBulk}
+            onPress={handleExportBulkCsv}
+            testID="history-export-bulk-csv"
+          />
         ) : null}
 
         {sessions.length === 0 ? (
@@ -184,55 +214,73 @@ function SessionRowCard({ session }: { session: SessionListItem }) {
   const typeLabel = isStability ? "Visual Stability Test" : "Análisis del Parpadeo";
 
   return (
-    <View
-      style={[
-        styles.sessionCard,
-        { backgroundColor: brand.surface, borderColor: brand.border, boxShadow: shadows.card },
-      ]}
-    >
-      <View style={styles.sessionTopRow}>
-        <View
-          style={[
-            styles.typeBadge,
-            { backgroundColor: isStability ? brand.secondarySoft : brand.primarySoft },
-          ]}
-        >
-          <ThemedText
-            variant="caption"
-            style={{
-              color: isStability ? brand.secondary : brand.primary,
-              fontWeight: "600",
-            }}
+    <Link href={{ pathname: "/session/[id]", params: { id: session.id } }} asChild>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          Haptics.selectionAsync().catch(() => {});
+        }}
+        style={({ pressed }) => [
+          styles.sessionCard,
+          {
+            backgroundColor: brand.surface,
+            borderColor: brand.border,
+            boxShadow: shadows.card,
+            opacity: pressed ? 0.85 : 1,
+          },
+        ]}
+      >
+        <View style={styles.sessionTopRow}>
+          <View
+            style={[
+              styles.typeBadge,
+              { backgroundColor: isStability ? brand.secondarySoft : brand.primarySoft },
+            ]}
           >
-            {typeLabel}
+            <ThemedText
+              variant="caption"
+              style={{
+                color: isStability ? brand.secondary : brand.primary,
+                fontWeight: "600",
+              }}
+            >
+              {typeLabel}
+            </ThemedText>
+          </View>
+          <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+            {formatSessionDate(session.startedAtIso)}
           </ThemedText>
         </View>
-        <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-          {formatSessionDate(session.startedAtIso)}
+
+        <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
+          {session.profileCode} · {formatDuration(session.actualDurationMs)}
         </ThemedText>
-      </View>
 
-      <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-        {session.profileCode} · {formatDuration(session.actualDurationMs)}
-      </ThemedText>
+        <View style={styles.metricsRow}>
+          <MiniStat label="Parpadeos" value={String(session.blinkSummary.totalBlinks)} />
+          <MiniStat label="Completos" value={`${Math.round(session.blinkSummary.completePct)}%`} />
+          <MiniStat label="Parp./min" value={session.blinkSummary.blinksPerMin.toFixed(1)} />
+          {isStability && session.stabilitySummary ? (
+            <MiniStat label="Episodios" value={String(session.stabilitySummary.episodesCount)} />
+          ) : null}
+        </View>
 
-      <View style={styles.metricsRow}>
-        <MiniStat label="Parpadeos" value={String(session.blinkSummary.totalBlinks)} />
-        <MiniStat label="Completos" value={`${Math.round(session.blinkSummary.completePct)}%`} />
-        <MiniStat label="Parp./min" value={session.blinkSummary.blinksPerMin.toFixed(1)} />
-        {isStability && session.stabilitySummary ? (
-          <MiniStat label="Episodios" value={String(session.stabilitySummary.episodesCount)} />
-        ) : null}
-      </View>
-
-      {session.blinkSummary.lowQualityWarning ? (
-        <View style={[styles.warningPill, { backgroundColor: brand.warningSoft }]}>
-          <ThemedText variant="caption" style={{ color: brand.warning }}>
-            Señal facial baja ({Math.round(session.blinkSummary.trackingValidRatio * 100)}% tracking)
+        <View style={styles.sessionFooterRow}>
+          {session.blinkSummary.lowQualityWarning ? (
+            <View style={[styles.warningPill, { backgroundColor: brand.warningSoft }]}>
+              <ThemedText variant="caption" style={{ color: brand.warning }}>
+                Señal baja ({Math.round(session.blinkSummary.trackingValidRatio * 100)}%)
+              </ThemedText>
+            </View>
+          ) : (
+            <View />
+          )}
+          <ThemedText variant="caption" style={{ color: brand.primary, fontWeight: "600" }}>
+            Ver detalle y exportar →
           </ThemedText>
         </View>
-      ) : null}
-    </View>
+      </Pressable>
+    </Link>
   );
 }
 
@@ -317,6 +365,12 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     alignItems: "center",
     gap: 2,
+  },
+  sessionFooterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
   },
   warningPill: {
     paddingVertical: spacing.xs,

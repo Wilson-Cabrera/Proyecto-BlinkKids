@@ -45,6 +45,13 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="session/[id]"
+            options={{
+              title: "Detalle de sesión",
+              headerBackButtonDisplayMode: "minimal",
+            }}
+          />
+          <Stack.Screen
             name="vision-lab"
             options={{
               title: "Laboratorio de Parpadeo",

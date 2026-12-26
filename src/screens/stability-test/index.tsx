@@ -1146,9 +1146,16 @@ export function StabilityTestScreen() {
 
           <View style={styles.completedActions}>
             <Button
-              title="Ver en Historial"
+              title="Ver detalle y exportar"
               variant="primary"
               size="lg"
+              onPress={() =>
+                router.replace({ pathname: "/session/[id]", params: { id: savedSession.id } })
+              }
+            />
+            <Button
+              title="Ver en Historial"
+              variant="secondary"
               onPress={() => router.replace("/(tabs)/history")}
             />
             <Button
