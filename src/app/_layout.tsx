@@ -1,4 +1,5 @@
 import * as SplashScreen from "expo-splash-screen";
+import * as SystemUI from "expo-system-ui";
 import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router/react-navigation";
 import { router, useSegments } from "expo-router";
 import { Stack } from "expo-router/stack";
@@ -18,6 +19,10 @@ function RootNavigator() {
   const { isReady, onboardingCompleted, profiles } = useDatabase();
   const segments = useSegments();
   const didCheckInitialOnboardingRef = useRef(false);
+
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(brand.canvas).catch(() => {});
+  }, [brand.canvas]);
 
   useEffect(() => {
     if (!isReady) return;

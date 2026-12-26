@@ -30,7 +30,7 @@ import {
   type SessionRecord,
 } from "@/core";
 import { generateUuid, saveSession, useDatabase } from "@/db";
-import { radius, shadows, spacing, useBrandColors } from "@/theme";
+import { cameraHudColors, radius, shadows, spacing, useBrandColors } from "@/theme";
 
 type TestStage = "SETUP" | "CALIBRATING" | "RUNNING" | "SAVING" | "COMPLETED";
 
@@ -441,12 +441,15 @@ export function BlinkTestScreen() {
                   {
                     backgroundColor:
                       calibrationSnap?.framing.tone === "ok"
-                        ? "rgba(22, 163, 74, 0.92)"
-                        : "rgba(217, 119, 6, 0.92)",
+                        ? cameraHudColors.badgeOk
+                        : cameraHudColors.badgeWarn,
                   },
                 ]}
               >
-                <ThemedText variant="caption" style={{ color: "#FFFFFF", fontWeight: "600" }}>
+                <ThemedText
+                  variant="caption"
+                  style={{ color: cameraHudColors.badgeText, fontWeight: "600" }}
+                >
                   {calibrationSnap?.framing.label ?? "Preparando cámara frontal..."}
                 </ThemedText>
               </View>
@@ -456,8 +459,8 @@ export function BlinkTestScreen() {
                   {
                     borderColor:
                       calibrationSnap?.framing.tone === "ok"
-                        ? "rgba(74, 222, 128, 0.9)"
-                        : "rgba(255, 255, 255, 0.72)",
+                        ? cameraHudColors.guideOk
+                        : cameraHudColors.guideIdle,
                   },
                 ]}
               />

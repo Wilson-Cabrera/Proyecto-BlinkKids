@@ -17,7 +17,7 @@ import {
   BlinkMetricsSummary,
   createDefaultCalibration,
 } from "@/core";
-import { radius, shadows, spacing, useBrandColors } from "@/theme";
+import { cameraHudColors, radius, shadows, spacing, useBrandColors } from "@/theme";
 
 interface LiveTelemetry {
   faceDetected: boolean;
@@ -217,8 +217,8 @@ export function VisionLabScreen() {
 
           {isRunning ? (
             <View style={styles.overlayTop}>
-              <View style={[styles.badge, { backgroundColor: "rgba(20, 36, 51, 0.78)" }]}>
-                <ThemedText variant="caption" style={{ color: "#FFFFFF" }}>
+              <View style={[styles.badge, { backgroundColor: cameraHudColors.badgeNeutral }]}>
+                <ThemedText variant="caption" style={{ color: cameraHudColors.badgeText }}>
                   {telemetry.fps.toFixed(1)} FPS
                 </ThemedText>
               </View>
@@ -228,12 +228,12 @@ export function VisionLabScreen() {
                   {
                     backgroundColor:
                       telemetry.guidance.tone === "ok"
-                        ? "rgba(22, 163, 74, 0.9)"
-                        : "rgba(217, 119, 6, 0.9)",
+                        ? cameraHudColors.badgeOk
+                        : cameraHudColors.badgeWarn,
                   },
                 ]}
               >
-                <ThemedText variant="caption" style={{ color: "#FFFFFF" }}>
+                <ThemedText variant="caption" style={{ color: cameraHudColors.badgeText }}>
                   {telemetry.guidance.label}
                 </ThemedText>
               </View>

@@ -35,6 +35,18 @@ export const colors = {
 } as const;
 
 /**
+ * High-contrast camera HUD overlay tokens (used over live camera video in both modes).
+ */
+export const cameraHudColors = {
+  badgeOk: "rgba(22, 163, 74, 0.92)",
+  badgeWarn: "rgba(217, 119, 6, 0.92)",
+  badgeNeutral: "rgba(20, 36, 51, 0.78)",
+  badgeText: "#FFFFFF",
+  guideOk: "rgba(74, 222, 128, 0.92)",
+  guideIdle: "rgba(255, 255, 255, 0.75)",
+} as const;
+
+/**
  * Blink Kids brand palette (PROVISIONAL).
  * Replace these values in this single file once the client's final brand palette is approved.
  * Designed for pediatric visual comfort: soft non-glare light surfaces and calming clinical tones.
