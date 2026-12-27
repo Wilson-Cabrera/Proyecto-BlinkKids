@@ -29,15 +29,19 @@ function RootNavigator() {
   useEffect(() => {
     if (!isReady) return;
 
-    SplashScreen.hideAsync().catch(() => {});
+    const onOnboarding = segments[0] === "onboarding";
+    const needsInitialOnboarding =
+      !didCheckInitialOnboardingRef.current && !onboardingCompleted && profiles.length === 0;
 
-    if (!didCheckInitialOnboardingRef.current) {
+    if (needsInitialOnboarding && !onOnboarding) {
       didCheckInitialOnboardingRef.current = true;
-      const onOnboarding = segments[0] === "onboarding";
-      if (!onboardingCompleted && profiles.length === 0 && !onOnboarding) {
-        router.replace("/onboarding");
-      }
+      // Hold splash screen until navigation to /onboarding settles to prevent Home flash.
+      router.replace("/onboarding");
+      return;
     }
+
+    didCheckInitialOnboardingRef.current = true;
+    SplashScreen.hideAsync().catch(() => {});
   }, [isReady, onboardingCompleted, profiles.length, segments]);
 
   if (!isReady) {

@@ -26,9 +26,11 @@ type BrandLogoProps = {
 export function BlinkEyeMark({
   size = 44,
   animated = false,
+  tone = "default",
 }: {
   size?: number;
   animated?: boolean;
+  tone?: "default" | "onHero";
 }) {
   const brand = useBrandColors();
   const reducedMotion = useReducedMotion();
@@ -62,6 +64,9 @@ export function BlinkEyeMark({
   const glintSize = Math.max(3, Math.round(size * 0.08));
   const stroke = Math.max(2, Math.round(size * 0.065));
 
+  const containerBg = tone === "onHero" ? brand.surface : brand.primarySoft;
+  const containerBorder = tone === "onHero" ? brand.primaryHeroTint : brand.primary;
+
   return (
     <View
       style={[
@@ -71,8 +76,8 @@ export function BlinkEyeMark({
           height: size,
           borderRadius: Math.round(size * 0.3),
           borderCurve: "continuous",
-          backgroundColor: brand.primarySoft,
-          borderColor: brand.primary,
+          backgroundColor: containerBg,
+          borderColor: containerBorder,
         },
       ]}
     >
