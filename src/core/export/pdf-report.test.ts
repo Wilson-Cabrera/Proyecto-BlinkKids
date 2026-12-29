@@ -10,6 +10,11 @@ const sampleStabilitySession: SessionRecord = {
   profileCode: "BK-007 <Test>",
   profileAgeYears: 12,
   profileWearsGlasses: true,
+  profileVisionCorrection: "glasses",
+  profileDailyScreenHours: "4_to_6h",
+  profilePrimaryDevice: "phone",
+  profileEyeSymptoms: ["dryness_burning", "blurry_vision"],
+  profileEyeDropsUsage: "artificial_tears",
   sessionType: "visual_stability",
   stimulusId: "sharp_letters",
   plannedDurationMs: 120_000,
@@ -97,6 +102,10 @@ describe("Clinical PDF HTML report generator", () => {
     assert.match(html, /<svg[^>]+viewBox="0 0 680/);
     assert.match(html, /Recuperó nitidez/);
     assert.match(html, /14\.8 s/); // 20_000 - 5_180 = 14_820 ms since last complete blink
+    assert.match(html, /4 a 6 h/);
+    assert.match(html, /Celular/);
+    assert.match(html, /Ardor o sequedad, Visión borrosa/);
+    assert.match(html, /Lágrimas artificiales/);
     assert.match(html, /Privacidad pediátrica/);
   });
 });

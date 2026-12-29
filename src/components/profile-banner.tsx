@@ -3,6 +3,7 @@ import { Link } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "@/components/button";
 import { ThemedText } from "@/components/themed-text";
+import { formatDailyScreenHours, formatVisionCorrection } from "@/core/profile-context";
 import { useDatabase } from "@/db";
 import { radius, shadows, spacing, useBrandColors } from "@/theme";
 
@@ -42,8 +43,8 @@ export function ProfileBanner() {
             Creá el primer perfil
           </ThemedText>
           <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
-            Usá un nombre corto o código anónimo (ej. BK-001) para guardar las mediciones de forma
-            privada en este teléfono.
+            Agregá un nombre o apodo (ej. Sofía) para guardar las pruebas de forma privada en este
+            teléfono.
           </ThemedText>
         </View>
         <Link href="/profile-form" asChild>
@@ -55,8 +56,15 @@ export function ProfileBanner() {
 
   const sessionsLabel =
     activeProfile.sessionsCount === 1
-      ? "1 sesión guardada"
-      : `${activeProfile.sessionsCount} sesiones guardadas`;
+      ? "1 sesión"
+      : `${activeProfile.sessionsCount} sesiones`;
+  const correctionLabel = formatVisionCorrection(
+    activeProfile.visionCorrection,
+    activeProfile.wearsGlasses,
+    true,
+  );
+  const screenLabel = formatDailyScreenHours(activeProfile.dailyScreenHours, true);
+  const summaryMeta = [correctionLabel, screenLabel, sessionsLabel].filter(Boolean).join(" · ");
 
   return (
     <View style={styles.stripContainer}>
@@ -83,8 +91,8 @@ export function ProfileBanner() {
               </ThemedText>
             </View>
           </View>
-          <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-            {activeProfile.wearsGlasses ? "Usa anteojos" : "Sin anteojos"} · {sessionsLabel}
+          <ThemedText variant="caption" style={{ color: brand.textSecondary }} numberOfLines={1}>
+            {summaryMeta}
           </ThemedText>
         </View>
 

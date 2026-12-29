@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AppIcon } from "@/components/app-icon";
 import { Button } from "@/components/button";
 import { ThemedText } from "@/components/themed-text";
+import { formatDailyScreenHours, formatVisionCorrection } from "@/core/profile-context";
 import { type ResearchSettings, useDatabase } from "@/db";
 import { radius, shadows, spacing, useBrandColors } from "@/theme";
 
@@ -69,7 +70,7 @@ export function SettingsScreen() {
     setSavingResearch(true);
     try {
       await updateResearchSettings(draft);
-      setSavedNotice("Ajustes de investigación guardados.");
+      setSavedNotice("Opciones avanzadas guardadas.");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } finally {
       setSavingResearch(false);
@@ -78,8 +79,8 @@ export function SettingsScreen() {
 
   const handleRestoreDefaults = () => {
     Alert.alert(
-      "Restaurar valores clínicos",
-      "Se volverán a aplicar los umbrales y duraciones estándar del protocolo Blink Kids (completo ≥ 80%, incompleto ≥ 25%, 2 minutos).",
+      "Restaurar valores recomendados",
+      "Se volverán a aplicar los umbrales y duraciones recomendadas de Blink Kids (completo ≥ 80%, incompleto ≥ 25%, 2 minutos).",
       [
         { text: "Cancelar", style: "cancel" },
         {
@@ -88,7 +89,7 @@ export function SettingsScreen() {
             setSavingResearch(true);
             try {
               await restoreDefaultResearchSettings();
-              setSavedNotice("Valores clínicos restaurados.");
+              setSavedNotice("Valores recomendados restaurados.");
               Haptics.selectionAsync().catch(() => {});
             } finally {
               setSavingResearch(false);
@@ -110,7 +111,7 @@ export function SettingsScreen() {
             Ajustes
           </ThemedText>
           <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
-            Administrá los perfiles locales del dispositivo y las opciones clínicas.
+            Administrá los perfiles de tu familia en este teléfono y las preferencias de las pruebas.
           </ThemedText>
         </View>
 
@@ -177,10 +178,18 @@ export function SettingsScreen() {
                           {profile.code}
                         </ThemedText>
                         <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                          {profile.ageYears} años ·{" "}
-                          {profile.wearsGlasses ? "Usa anteojos" : "Sin anteojos"} ·{" "}
-                          {profile.sessionsCount}{" "}
-                          {profile.sessionsCount === 1 ? "sesión" : "sesiones"}
+                          {[
+                            `${profile.ageYears} años`,
+                            formatVisionCorrection(
+                              profile.visionCorrection,
+                              profile.wearsGlasses,
+                              true,
+                            ),
+                            formatDailyScreenHours(profile.dailyScreenHours, true),
+                            `${profile.sessionsCount} ${profile.sessionsCount === 1 ? "sesión" : "sesiones"}`,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </ThemedText>
                       </View>
                     </Pressable>
@@ -251,10 +260,10 @@ export function SettingsScreen() {
           >
             <View style={styles.profileInfo}>
               <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-                Ajustes de Investigación
+                Opciones avanzadas
               </ThemedText>
               <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                Umbrales de parpadeo y duración por defecto para uso clínico o estudios
+                Duración de pruebas, umbrales de detección y herramienta de diagnóstico
               </ThemedText>
             </View>
             <ThemedText variant="headline" style={{ color: brand.primary }}>
@@ -332,7 +341,7 @@ export function SettingsScreen() {
                   onPress={handleSaveResearch}
                 />
                 <Button
-                  title="Restaurar valores clínicos"
+                  title="Restaurar valores recomendados"
                   variant="ghost"
                   disabled={savingResearch}
                   onPress={handleRestoreDefaults}

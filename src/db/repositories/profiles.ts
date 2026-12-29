@@ -1,4 +1,15 @@
-import type { Profile } from "../../core/types.ts";
+import {
+  correctionImpliesGlasses,
+  resolveVisionCorrection,
+} from "../../core/profile-context.ts";
+import type {
+  DailyScreenHours,
+  EyeDropsUsage,
+  EyeSymptom,
+  PrimaryScreenDevice,
+  Profile,
+  VisionCorrection,
+} from "../../core/types.ts";
 import type { SqlDatabase } from "../driver.ts";
 import { generateUuid } from "../id.ts";
 
@@ -7,7 +18,12 @@ export interface CreateProfileInput {
   code: string;
   ageYears: number;
   sex?: Profile["sex"];
-  wearsGlasses: boolean;
+  wearsGlasses?: boolean;
+  visionCorrection?: VisionCorrection;
+  dailyScreenHours?: DailyScreenHours;
+  primaryDevice?: PrimaryScreenDevice;
+  eyeSymptoms?: EyeSymptom[];
+  eyeDropsUsage?: EyeDropsUsage;
   notes?: string;
 }
 
@@ -16,6 +32,11 @@ export interface UpdateProfileInput {
   ageYears?: number;
   sex?: Profile["sex"] | null;
   wearsGlasses?: boolean;
+  visionCorrection?: VisionCorrection;
+  dailyScreenHours?: DailyScreenHours | null;
+  primaryDevice?: PrimaryScreenDevice | null;
+  eyeSymptoms?: EyeSymptom[] | null;
+  eyeDropsUsage?: EyeDropsUsage | null;
   notes?: string | null;
 }
 
@@ -30,6 +51,11 @@ interface ProfileRow {
   age_years: number;
   sex: Profile["sex"] | null;
   wears_glasses: number;
+  vision_correction: VisionCorrection | null;
+  daily_screen_hours: DailyScreenHours | null;
+  primary_device: PrimaryScreenDevice | null;
+  eye_symptoms_json: string | null;
+  eye_drops_usage: EyeDropsUsage | null;
   notes: string | null;
   created_at: string;
   updated_at: string;
@@ -40,23 +66,53 @@ interface ProfileWithStatsRow extends ProfileRow {
   last_session_at: string | null;
 }
 
+function parseEyeSymptomsJson(raw: string | null): EyeSymptom[] | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return undefined;
+    return parsed as EyeSymptom[];
+  } catch {
+    return undefined;
+  }
+}
+
+function normalizeEyeSymptoms(symptoms: EyeSymptom[] | null | undefined): EyeSymptom[] | undefined {
+  if (!symptoms || symptoms.length === 0) return undefined;
+  const unique = Array.from(new Set(symptoms));
+  return unique.length > 0 ? unique : undefined;
+}
+
 function mapProfileRow(row: ProfileRow): Profile {
-  return {
+  const visionCorrection = resolveVisionCorrection(
+    row.vision_correction ?? undefined,
+    row.wears_glasses === 1,
+  );
+  const eyeSymptoms = parseEyeSymptomsJson(row.eye_symptoms_json);
+
+  const profile: Profile = {
     id: row.id,
     code: row.code,
     ageYears: row.age_years,
     sex: row.sex ?? undefined,
-    wearsGlasses: row.wears_glasses === 1,
+    wearsGlasses: correctionImpliesGlasses(visionCorrection),
+    visionCorrection,
+    dailyScreenHours: row.daily_screen_hours ?? undefined,
+    primaryDevice: row.primary_device ?? undefined,
+    eyeSymptoms,
+    eyeDropsUsage: row.eye_drops_usage ?? undefined,
     notes: row.notes ?? undefined,
     createdAtIso: row.created_at,
     updatedAtIso: row.updated_at,
   };
+
+  return profile;
 }
 
 function normalizeCode(code: string): string {
   const trimmed = code.trim();
   if (!trimmed) {
-    throw new Error("El nombre o código del perfil es obligatorio.");
+    throw new Error("El nombre o apodo del perfil es obligatorio.");
   }
   return trimmed;
 }
@@ -83,14 +139,36 @@ export async function createProfile(
   const code = normalizeCode(input.code);
   const ageYears = normalizeAge(input.ageYears);
   const sex = input.sex ?? null;
-  const wearsGlasses = input.wearsGlasses ? 1 : 0;
+  const visionCorrection = resolveVisionCorrection(input.visionCorrection, input.wearsGlasses);
+  const wearsGlasses = correctionImpliesGlasses(visionCorrection) ? 1 : 0;
+  const dailyScreenHours = input.dailyScreenHours ?? null;
+  const primaryDevice = input.primaryDevice ?? null;
+  const eyeSymptoms = normalizeEyeSymptoms(input.eyeSymptoms);
+  const eyeSymptomsJson = eyeSymptoms ? JSON.stringify(eyeSymptoms) : null;
+  const eyeDropsUsage = input.eyeDropsUsage ?? null;
   const notes = normalizeNotes(input.notes);
 
   await db.runAsync(
     `INSERT INTO profiles (
-      id, code, age_years, sex, wears_glasses, notes, created_at, updated_at, synced_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-    [id, code, ageYears, sex, wearsGlasses, notes, nowIso, nowIso],
+      id, code, age_years, sex, wears_glasses, vision_correction,
+      daily_screen_hours, primary_device, eye_symptoms_json, eye_drops_usage,
+      notes, created_at, updated_at, synced_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+    [
+      id,
+      code,
+      ageYears,
+      sex,
+      wearsGlasses,
+      visionCorrection,
+      dailyScreenHours,
+      primaryDevice,
+      eyeSymptomsJson,
+      eyeDropsUsage,
+      notes,
+      nowIso,
+      nowIso,
+    ],
   );
 
   return {
@@ -99,6 +177,11 @@ export async function createProfile(
     ageYears,
     sex: sex ?? undefined,
     wearsGlasses: wearsGlasses === 1,
+    visionCorrection,
+    dailyScreenHours: dailyScreenHours ?? undefined,
+    primaryDevice: primaryDevice ?? undefined,
+    eyeSymptoms,
+    eyeDropsUsage: eyeDropsUsage ?? undefined,
     notes: notes ?? undefined,
     createdAtIso: nowIso,
     updatedAtIso: nowIso,
@@ -107,7 +190,10 @@ export async function createProfile(
 
 export async function getProfileById(db: SqlDatabase, id: string): Promise<Profile | null> {
   const row = await db.getFirstAsync<ProfileRow>(
-    `SELECT id, code, age_years, sex, wears_glasses, notes, created_at, updated_at
+    `SELECT
+       id, code, age_years, sex, wears_glasses, vision_correction,
+       daily_screen_hours, primary_device, eye_symptoms_json, eye_drops_usage,
+       notes, created_at, updated_at
      FROM profiles
      WHERE id = ?`,
     [id],
@@ -117,7 +203,10 @@ export async function getProfileById(db: SqlDatabase, id: string): Promise<Profi
 
 export async function listProfiles(db: SqlDatabase): Promise<Profile[]> {
   const rows = await db.getAllAsync<ProfileRow>(
-    `SELECT id, code, age_years, sex, wears_glasses, notes, created_at, updated_at
+    `SELECT
+       id, code, age_years, sex, wears_glasses, vision_correction,
+       daily_screen_hours, primary_device, eye_symptoms_json, eye_drops_usage,
+       notes, created_at, updated_at
      FROM profiles
      ORDER BY updated_at DESC, created_at DESC`,
   );
@@ -132,6 +221,11 @@ export async function listProfilesWithStats(db: SqlDatabase): Promise<ProfileWit
        p.age_years,
        p.sex,
        p.wears_glasses,
+       p.vision_correction,
+       p.daily_screen_hours,
+       p.primary_device,
+       p.eye_symptoms_json,
+       p.eye_drops_usage,
        p.notes,
        p.created_at,
        p.updated_at,
@@ -164,16 +258,59 @@ export async function updateProfile(
   const code = patch.code !== undefined ? normalizeCode(patch.code) : existing.code;
   const ageYears = patch.ageYears !== undefined ? normalizeAge(patch.ageYears) : existing.ageYears;
   const sex = patch.sex === undefined ? (existing.sex ?? null) : patch.sex;
-  const wearsGlasses =
-    patch.wearsGlasses !== undefined ? (patch.wearsGlasses ? 1 : 0) : existing.wearsGlasses ? 1 : 0;
+
+  const visionCorrection: VisionCorrection =
+    patch.visionCorrection !== undefined
+      ? patch.visionCorrection
+      : patch.wearsGlasses !== undefined
+        ? patch.wearsGlasses
+          ? existing.visionCorrection === "contacts" || existing.visionCorrection === "both"
+            ? "both"
+            : "glasses"
+          : existing.visionCorrection === "both"
+            ? "contacts"
+            : existing.visionCorrection === "contacts"
+              ? "contacts"
+              : "none"
+        : existing.visionCorrection;
+
+  const wearsGlasses = correctionImpliesGlasses(visionCorrection) ? 1 : 0;
+  const dailyScreenHours =
+    patch.dailyScreenHours === undefined
+      ? (existing.dailyScreenHours ?? null)
+      : patch.dailyScreenHours;
+  const primaryDevice =
+    patch.primaryDevice === undefined ? (existing.primaryDevice ?? null) : patch.primaryDevice;
+  const eyeSymptoms =
+    patch.eyeSymptoms === undefined
+      ? existing.eyeSymptoms
+      : normalizeEyeSymptoms(patch.eyeSymptoms);
+  const eyeSymptomsJson = eyeSymptoms ? JSON.stringify(eyeSymptoms) : null;
+  const eyeDropsUsage =
+    patch.eyeDropsUsage === undefined ? (existing.eyeDropsUsage ?? null) : patch.eyeDropsUsage;
   const notes =
     patch.notes === undefined ? normalizeNotes(existing.notes) : normalizeNotes(patch.notes);
 
   await db.runAsync(
     `UPDATE profiles
-     SET code = ?, age_years = ?, sex = ?, wears_glasses = ?, notes = ?, updated_at = ?, synced_at = NULL
+     SET code = ?, age_years = ?, sex = ?, wears_glasses = ?, vision_correction = ?,
+         daily_screen_hours = ?, primary_device = ?, eye_symptoms_json = ?, eye_drops_usage = ?,
+         notes = ?, updated_at = ?, synced_at = NULL
      WHERE id = ?`,
-    [code, ageYears, sex, wearsGlasses, notes, nowIso, id],
+    [
+      code,
+      ageYears,
+      sex,
+      wearsGlasses,
+      visionCorrection,
+      dailyScreenHours,
+      primaryDevice,
+      eyeSymptomsJson,
+      eyeDropsUsage,
+      notes,
+      nowIso,
+      id,
+    ],
   );
 
   return {
@@ -182,6 +319,11 @@ export async function updateProfile(
     ageYears,
     sex: sex ?? undefined,
     wearsGlasses: wearsGlasses === 1,
+    visionCorrection,
+    dailyScreenHours: dailyScreenHours ?? undefined,
+    primaryDevice: primaryDevice ?? undefined,
+    eyeSymptoms,
+    eyeDropsUsage: eyeDropsUsage ?? undefined,
     notes: notes ?? undefined,
     createdAtIso: existing.createdAtIso,
     updatedAtIso: nowIso,

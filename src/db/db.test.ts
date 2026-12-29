@@ -105,17 +105,26 @@ describe("Local SQLite database layer", () => {
       const p1 = await createProfile(
         db,
         {
-          code: "  BK-001  ",
+          code: "  Sofía  ",
           ageYears: 10,
           sex: "F",
-          wearsGlasses: true,
+          visionCorrection: "both",
+          dailyScreenHours: "2_to_4h",
+          primaryDevice: "tablet",
+          eyeSymptoms: ["dryness_burning", "eye_rubbing"],
+          eyeDropsUsage: "artificial_tears",
           notes: "Control semestral",
         },
         "2026-12-24T10:00:00.000Z",
       );
 
-      assert.equal(p1.code, "BK-001");
+      assert.equal(p1.code, "Sofía");
       assert.equal(p1.wearsGlasses, true);
+      assert.equal(p1.visionCorrection, "both");
+      assert.equal(p1.dailyScreenHours, "2_to_4h");
+      assert.equal(p1.primaryDevice, "tablet");
+      assert.deepEqual(p1.eyeSymptoms, ["dryness_burning", "eye_rubbing"]);
+      assert.equal(p1.eyeDropsUsage, "artificial_tears");
 
       const fetched = await getProfileById(db, p1.id);
       assert.deepEqual(fetched, p1);
@@ -123,12 +132,21 @@ describe("Local SQLite database layer", () => {
       const updated = await updateProfile(
         db,
         p1.id,
-        { ageYears: 11, wearsGlasses: false, notes: "" },
+        {
+          ageYears: 11,
+          visionCorrection: "contacts",
+          dailyScreenHours: "4_to_6h",
+          eyeSymptoms: null,
+          notes: "",
+        },
         "2026-12-24T11:00:00.000Z",
       );
       assert.ok(updated);
       assert.equal(updated.ageYears, 11);
       assert.equal(updated.wearsGlasses, false);
+      assert.equal(updated.visionCorrection, "contacts");
+      assert.equal(updated.dailyScreenHours, "4_to_6h");
+      assert.equal(updated.eyeSymptoms, undefined);
       assert.equal(updated.notes, undefined);
 
       const list = await listProfiles(db);
@@ -160,6 +178,10 @@ describe("Local SQLite database layer", () => {
         ageYears: 13,
         sex: "M",
         wearsGlasses: true,
+        dailyScreenHours: "4_to_6h",
+        primaryDevice: "phone",
+        eyeSymptoms: ["blurry_vision"],
+        eyeDropsUsage: "none",
       });
 
       const calibration = createDefaultCalibration("2026-12-24T12:00:00.000Z");
@@ -195,6 +217,11 @@ describe("Local SQLite database layer", () => {
         profileCode: profile.code,
         profileAgeYears: profile.ageYears,
         profileWearsGlasses: profile.wearsGlasses,
+        profileVisionCorrection: profile.visionCorrection,
+        profileDailyScreenHours: profile.dailyScreenHours,
+        profilePrimaryDevice: profile.primaryDevice,
+        profileEyeSymptoms: profile.eyeSymptoms,
+        profileEyeDropsUsage: profile.eyeDropsUsage,
         sessionType: "visual_stability",
         stimulusId: "letters-age-13-17",
         plannedDurationMs: 120_000,

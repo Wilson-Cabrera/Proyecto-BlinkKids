@@ -8,16 +8,20 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
+import {
+  ProfileVisualContextFields,
+  type ProfileVisualContextValue,
+} from "@/components/profile-visual-context";
 import { ThemedText } from "@/components/themed-text";
+import { correctionImpliesGlasses, resolveVisionCorrection } from "@/core/profile-context";
 import type { Profile } from "@/core/types";
 import { useDatabase } from "@/db";
-import { radius, spacing, type as typography, useBrandColors } from "@/theme";
+import { radius, shadows, spacing, type as typography, useBrandColors } from "@/theme";
 
 type SexOption = NonNullable<Profile["sex"]>;
 
@@ -30,6 +34,25 @@ const SEX_OPTIONS: { value: SexOption; label: string }[] = [
 
 const MIN_PEDIATRIC_AGE = 8;
 const MAX_PEDIATRIC_AGE = 17;
+
+function extractVisualContext(profile: Profile | null): ProfileVisualContextValue {
+  if (!profile) {
+    return {
+      visionCorrection: "none",
+      dailyScreenHours: undefined,
+      primaryDevice: undefined,
+      eyeSymptoms: [],
+      eyeDropsUsage: undefined,
+    };
+  }
+  return {
+    visionCorrection: resolveVisionCorrection(profile.visionCorrection, profile.wearsGlasses),
+    dailyScreenHours: profile.dailyScreenHours,
+    primaryDevice: profile.primaryDevice,
+    eyeSymptoms: profile.eyeSymptoms ?? [],
+    eyeDropsUsage: profile.eyeDropsUsage,
+  };
+}
 
 export function ProfileFormScreen() {
   const brand = useBrandColors();
@@ -44,7 +67,9 @@ export function ProfileFormScreen() {
   const [code, setCode] = useState(editingProfile?.code ?? "");
   const [ageYears, setAgeYears] = useState(editingProfile?.ageYears ?? 10);
   const [sex, setSex] = useState<SexOption>(editingProfile?.sex ?? "unspecified");
-  const [wearsGlasses, setWearsGlasses] = useState(editingProfile?.wearsGlasses ?? false);
+  const [visualContext, setVisualContext] = useState<ProfileVisualContextValue>(() =>
+    extractVisualContext(editingProfile),
+  );
   const [notes, setNotes] = useState(editingProfile?.notes ?? "");
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -54,7 +79,7 @@ export function ProfileFormScreen() {
       setCode(editingProfile.code);
       setAgeYears(editingProfile.ageYears);
       setSex(editingProfile.sex ?? "unspecified");
-      setWearsGlasses(editingProfile.wearsGlasses);
+      setVisualContext(extractVisualContext(editingProfile));
       setNotes(editingProfile.notes ?? "");
     }
   }, [editingProfile]);
@@ -71,13 +96,15 @@ export function ProfileFormScreen() {
 
   const handleSave = async () => {
     const trimmedCode = code.trim();
-    if (!trimmedCode) {
-      setErrorMessage("Ingresá un nombre corto o código de paciente (por ejemplo, BK-001).");
+    if (trimmedCode.length < 2) {
+      setErrorMessage("Ingresá un nombre o apodo de al menos 2 caracteres (ej. Sofía o Mateo).");
       return;
     }
 
     setSaving(true);
     setErrorMessage(null);
+
+    const wearsGlasses = correctionImpliesGlasses(visualContext.visionCorrection);
 
     try {
       if (editingProfile) {
@@ -86,6 +113,11 @@ export function ProfileFormScreen() {
           ageYears,
           sex,
           wearsGlasses,
+          visionCorrection: visualContext.visionCorrection,
+          dailyScreenHours: visualContext.dailyScreenHours ?? null,
+          primaryDevice: visualContext.primaryDevice ?? null,
+          eyeSymptoms: visualContext.eyeSymptoms.length > 0 ? visualContext.eyeSymptoms : null,
+          eyeDropsUsage: visualContext.eyeDropsUsage ?? null,
           notes: notes.trim() || null,
         });
       } else {
@@ -94,6 +126,12 @@ export function ProfileFormScreen() {
           ageYears,
           sex,
           wearsGlasses,
+          visionCorrection: visualContext.visionCorrection,
+          dailyScreenHours: visualContext.dailyScreenHours,
+          primaryDevice: visualContext.primaryDevice,
+          eyeSymptoms:
+            visualContext.eyeSymptoms.length > 0 ? visualContext.eyeSymptoms : undefined,
+          eyeDropsUsage: visualContext.eyeDropsUsage,
           notes: notes.trim() || undefined,
         });
       }
@@ -111,7 +149,7 @@ export function ProfileFormScreen() {
     if (!editingProfile) return;
     Alert.alert(
       "Eliminar perfil",
-      `¿Seguro que querés eliminar "${editingProfile.code}" y todas sus sesiones guardadas en este dispositivo? Esta acción no se puede deshacer.`,
+      `¿Seguro que querés eliminar "${editingProfile.code}" y todas sus sesiones guardadas en este teléfono? Esta acción no se puede deshacer.`,
       [
         { text: "Cancelar", style: "cancel" },
         {
@@ -143,184 +181,238 @@ export function ProfileFormScreen() {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.field}>
-            <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-              Nombre o código del paciente
+          {/* Datos básicos */}
+          <View style={styles.section}>
+            <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
+              Datos básicos
             </ThemedText>
-            <TextInput
-              value={code}
-              onChangeText={(text) => {
-                setCode(text);
-                if (errorMessage) setErrorMessage(null);
-              }}
-              placeholder="Ej: Sofía o BK-001"
-              placeholderTextColor={brand.textSecondary}
-              autoCapitalize="words"
-              autoCorrect={false}
-              maxLength={40}
-              testID="profile-code-input"
-              style={[
-                styles.input,
-                typography.body,
-                {
-                  backgroundColor: brand.surface,
-                  borderColor: errorMessage ? brand.danger : brand.border,
-                  color: brand.textPrimary,
-                },
-              ]}
-            />
-            <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-              En uso clínico podés usar un código anónimo para resguardar la identidad del menor.
-            </ThemedText>
-          </View>
 
-          <View style={styles.field}>
-            <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-              Edad (8 a 17 años)
-            </ThemedText>
             <View
               style={[
-                styles.stepperBox,
-                { backgroundColor: brand.surface, borderColor: brand.border },
-              ]}
-            >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Disminuir edad"
-                disabled={ageYears <= MIN_PEDIATRIC_AGE}
-                onPress={() => adjustAge(-1)}
-                style={({ pressed }) => [
-                  styles.stepperBtn,
-                  {
-                    backgroundColor: brand.canvas,
-                    borderColor: brand.border,
-                    opacity: ageYears <= MIN_PEDIATRIC_AGE ? 0.35 : pressed ? 0.75 : 1,
-                  },
-                ]}
-              >
-                <ThemedText variant="title" style={{ color: brand.textPrimary }}>
-                  −
-                </ThemedText>
-              </Pressable>
-
-              <View style={styles.ageDisplay}>
-                <ThemedText variant="title" style={{ color: brand.primary }}>
-                  {ageYears} años
-                </ThemedText>
-                <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                  {ageYears <= 12 ? "Grupo 8–12 años" : "Grupo 13–17 años"}
-                </ThemedText>
-              </View>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Aumentar edad"
-                disabled={ageYears >= MAX_PEDIATRIC_AGE}
-                onPress={() => adjustAge(1)}
-                style={({ pressed }) => [
-                  styles.stepperBtn,
-                  {
-                    backgroundColor: brand.canvas,
-                    borderColor: brand.border,
-                    opacity: ageYears >= MAX_PEDIATRIC_AGE ? 0.35 : pressed ? 0.75 : 1,
-                  },
-                ]}
-              >
-                <ThemedText variant="title" style={{ color: brand.textPrimary }}>
-                  +
-                </ThemedText>
-              </Pressable>
-            </View>
-          </View>
-
-          <View
-            style={[
-              styles.switchRow,
-              { backgroundColor: brand.surface, borderColor: brand.border },
-            ]}
-          >
-            <View style={styles.switchLabel}>
-              <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-                Usa anteojos habitualmente
-              </ThemedText>
-              <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                Contexto clínico relevante para calibración e interpretación de resultados.
-              </ThemedText>
-            </View>
-            <Switch
-              value={wearsGlasses}
-              onValueChange={(next) => {
-                Haptics.selectionAsync().catch(() => {});
-                setWearsGlasses(next);
-              }}
-              trackColor={{ false: brand.border, true: brand.primary }}
-              thumbColor={brand.onPrimary}
-            />
-          </View>
-
-          <View style={styles.field}>
-            <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-              Sexo (opcional)
-            </ThemedText>
-            <View style={styles.chipsWrap}>
-              {SEX_OPTIONS.map((option) => {
-                const selected = sex === option.value;
-                return (
-                  <Pressable
-                    key={option.value}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
-                      setSex(option.value);
-                    }}
-                    style={({ pressed }) => [
-                      styles.chip,
-                      {
-                        backgroundColor: selected ? brand.primary : brand.surface,
-                        borderColor: selected ? brand.primary : brand.border,
-                        opacity: pressed ? 0.8 : 1,
-                      },
-                    ]}
-                  >
-                    <ThemedText
-                      variant="subhead"
-                      style={{
-                        color: selected ? brand.onPrimary : brand.textPrimary,
-                        fontWeight: selected ? "600" : "400",
-                      }}
-                    >
-                      {option.label}
-                    </ThemedText>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
-          <View style={styles.field}>
-            <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-              Notas clínicas (opcional)
-            </ThemedText>
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="Ej: Control semestral, refiere ardor al leer en tablet..."
-              placeholderTextColor={brand.textSecondary}
-              multiline
-              numberOfLines={3}
-              textAlignVertical="top"
-              maxLength={300}
-              style={[
-                styles.textArea,
-                typography.body,
+                styles.card,
                 {
                   backgroundColor: brand.surface,
                   borderColor: brand.border,
-                  color: brand.textPrimary,
+                  boxShadow: shadows.card,
                 },
               ]}
-            />
+            >
+              <View style={styles.field}>
+                <ThemedText variant="subhead" style={{ color: brand.textPrimary, fontWeight: "600" }}>
+                  Nombre o apodo
+                </ThemedText>
+                <TextInput
+                  value={code}
+                  onChangeText={(text) => {
+                    setCode(text);
+                    if (errorMessage) setErrorMessage(null);
+                  }}
+                  placeholder="Ej. Sofía o Mateo"
+                  placeholderTextColor={brand.textSecondary}
+                  autoCapitalize="words"
+                  autoCorrect={false}
+                  maxLength={40}
+                  testID="profile-code-input"
+                  style={[
+                    styles.input,
+                    typography.body,
+                    {
+                      backgroundColor: brand.canvas,
+                      borderColor: errorMessage ? brand.danger : brand.border,
+                      color: brand.textPrimary,
+                    },
+                  ]}
+                />
+                <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                  No hace falta apellido; todo se guarda solo en este teléfono.
+                </ThemedText>
+              </View>
+
+              <View style={[styles.divider, { backgroundColor: brand.border }]} />
+
+              <View style={styles.field}>
+                <View style={styles.labelRow}>
+                  <ThemedText
+                    variant="subhead"
+                    style={{ color: brand.textPrimary, fontWeight: "600" }}
+                  >
+                    Edad
+                  </ThemedText>
+                  <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                    De {MIN_PEDIATRIC_AGE} a {MAX_PEDIATRIC_AGE} años
+                  </ThemedText>
+                </View>
+
+                <View style={styles.stepperRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Disminuir edad"
+                    disabled={ageYears <= MIN_PEDIATRIC_AGE}
+                    onPress={() => adjustAge(-1)}
+                    style={({ pressed }) => [
+                      styles.stepperBtn,
+                      {
+                        backgroundColor: brand.canvas,
+                        borderColor: brand.border,
+                        opacity: ageYears <= MIN_PEDIATRIC_AGE ? 0.35 : pressed ? 0.75 : 1,
+                      },
+                    ]}
+                  >
+                    <ThemedText variant="title" style={{ color: brand.textPrimary }}>
+                      −
+                    </ThemedText>
+                  </Pressable>
+
+                  <View
+                    style={[
+                      styles.ageDisplay,
+                      { backgroundColor: brand.primarySoft, borderColor: brand.border },
+                    ]}
+                  >
+                    <ThemedText variant="title" style={{ color: brand.primary }}>
+                      {ageYears} años
+                    </ThemedText>
+                    <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                      {ageYears <= 12 ? "Grupo 8–12 años" : "Grupo 13–17 años"}
+                    </ThemedText>
+                  </View>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Aumentar edad"
+                    disabled={ageYears >= MAX_PEDIATRIC_AGE}
+                    onPress={() => adjustAge(1)}
+                    style={({ pressed }) => [
+                      styles.stepperBtn,
+                      {
+                        backgroundColor: brand.canvas,
+                        borderColor: brand.border,
+                        opacity: ageYears >= MAX_PEDIATRIC_AGE ? 0.35 : pressed ? 0.75 : 1,
+                      },
+                    ]}
+                  >
+                    <ThemedText variant="title" style={{ color: brand.textPrimary }}>
+                      +
+                    </ThemedText>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          </View>
+
+          {/* Hábitos y contexto visual */}
+          <View style={styles.section}>
+            <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
+              Hábitos y contexto visual
+            </ThemedText>
+
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: brand.surface,
+                  borderColor: brand.border,
+                  boxShadow: shadows.card,
+                },
+              ]}
+            >
+              <ProfileVisualContextFields
+                value={visualContext}
+                onChange={setVisualContext}
+                embedded
+              />
+            </View>
+          </View>
+
+          {/* Detalles opcionales */}
+          <View style={styles.section}>
+            <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
+              Detalles opcionales
+            </ThemedText>
+
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: brand.surface,
+                  borderColor: brand.border,
+                  boxShadow: shadows.card,
+                },
+              ]}
+            >
+              <View style={styles.field}>
+                <ThemedText
+                  variant="subhead"
+                  style={{ color: brand.textPrimary, fontWeight: "600" }}
+                >
+                  Sexo (opcional)
+                </ThemedText>
+                <View style={styles.chipsWrap}>
+                  {SEX_OPTIONS.map((option) => {
+                    const selected = sex === option.value;
+                    return (
+                      <Pressable
+                        key={option.value}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        onPress={() => {
+                          Haptics.selectionAsync().catch(() => {});
+                          setSex(option.value);
+                        }}
+                        style={({ pressed }) => [
+                          styles.chip,
+                          {
+                            backgroundColor: selected ? brand.primary : brand.canvas,
+                            borderColor: selected ? brand.primary : brand.border,
+                            opacity: pressed ? 0.8 : 1,
+                          },
+                        ]}
+                      >
+                        <ThemedText
+                          variant="subhead"
+                          style={{
+                            color: selected ? brand.onPrimary : brand.textPrimary,
+                            fontWeight: selected ? "600" : "400",
+                          }}
+                        >
+                          {option.label}
+                        </ThemedText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={[styles.divider, { backgroundColor: brand.border }]} />
+
+              <View style={styles.field}>
+                <ThemedText
+                  variant="subhead"
+                  style={{ color: brand.textPrimary, fontWeight: "600" }}
+                >
+                  Observaciones para el oftalmólogo (opcional)
+                </ThemedText>
+                <TextInput
+                  value={notes}
+                  onChangeText={setNotes}
+                  placeholder="Ej. Próximo control en mayo, suele refregarse los ojos al leer..."
+                  placeholderTextColor={brand.textSecondary}
+                  multiline
+                  numberOfLines={3}
+                  textAlignVertical="top"
+                  maxLength={300}
+                  style={[
+                    styles.textArea,
+                    typography.body,
+                    {
+                      backgroundColor: brand.canvas,
+                      borderColor: brand.border,
+                      color: brand.textPrimary,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
           </View>
 
           {errorMessage ? (
@@ -366,33 +458,48 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: spacing.mdLg,
+    paddingBottom: spacing.xl,
     gap: spacing.lg,
+  },
+  section: {
+    gap: spacing.sm,
+  },
+  card: {
+    padding: spacing.mdLg,
+    borderRadius: radius.xl,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    gap: spacing.md,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
   },
   field: {
     gap: spacing.sm,
+  },
+  labelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   input: {
     borderWidth: 1,
     borderRadius: radius.md,
     borderCurve: "continuous",
     paddingHorizontal: spacing.md,
-    minHeight: 50,
+    minHeight: 48,
   },
   textArea: {
     borderWidth: 1,
     borderRadius: radius.md,
     borderCurve: "continuous",
     padding: spacing.md,
-    minHeight: 92,
+    minHeight: 88,
   },
-  stepperBox: {
+  stepperRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    borderCurve: "continuous",
-    padding: spacing.smMd,
+    gap: spacing.smMd,
   },
   stepperBtn: {
     width: 48,
@@ -404,22 +511,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   ageDisplay: {
-    alignItems: "center",
-    gap: 2,
-  },
-  switchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    borderCurve: "continuous",
-    padding: spacing.md,
-    gap: spacing.md,
-  },
-  switchLabel: {
     flex: 1,
-    gap: 2,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 54,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.md,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    gap: 1,
   },
   chipsWrap: {
     flexDirection: "row",

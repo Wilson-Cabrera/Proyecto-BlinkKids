@@ -1,3 +1,4 @@
+import { resolveVisionCorrection } from "../profile-context.ts";
 import { buildSynchronizedTimeline } from "../sync/timeline.ts";
 import type { SessionRecord } from "../types.ts";
 
@@ -37,6 +38,11 @@ const SUMMARY_HEADERS = [
   "improved_after_blink_pct",
   "mean_recovery_ms",
   "median_recovery_ms",
+  "vision_correction",
+  "daily_screen_hours",
+  "primary_device",
+  "eye_symptoms",
+  "eye_drops_usage",
 ] as const;
 
 export function serializeSessionsSummaryCsv(sessions: SessionRecord[]): string {
@@ -72,6 +78,13 @@ export function serializeSessionsSummaryCsv(sessions: SessionRecord[]): string {
       st?.improvedAfterBlinkPct ?? null,
       st?.meanRecoveryMs ?? null,
       st?.medianRecoveryMs ?? null,
+      resolveVisionCorrection(s.profileVisionCorrection, s.profileWearsGlasses),
+      s.profileDailyScreenHours ?? null,
+      s.profilePrimaryDevice ?? null,
+      s.profileEyeSymptoms && s.profileEyeSymptoms.length > 0
+        ? s.profileEyeSymptoms.join("|")
+        : null,
+      s.profileEyeDropsUsage ?? null,
     ].map(csvCell);
 
     lines.push(row.join(","));

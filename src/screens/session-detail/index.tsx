@@ -10,6 +10,8 @@ import { ThemedText } from "@/components/themed-text";
 import {
   type BlinkEvent,
   buildSynchronizedTimeline,
+  formatDailyScreenHours,
+  formatVisionCorrection,
   type SessionRecord,
   type TimelineEntry,
 } from "@/core";
@@ -286,8 +288,18 @@ export function SessionDetailScreen() {
             {session.profileCode} · {formatDuration(session.actualDurationMs)}
           </ThemedText>
           <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
-            {session.profileAgeYears} años
-            {session.profileWearsGlasses ? " · usa anteojos" : ""} · Estímulo: {stimulusLabel}
+            {[
+              `${session.profileAgeYears} años`,
+              formatVisionCorrection(
+                session.profileVisionCorrection,
+                session.profileWearsGlasses,
+                true,
+              ),
+              formatDailyScreenHours(session.profileDailyScreenHours, true),
+              `Estímulo: ${stimulusLabel}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </ThemedText>
 
           {session.blinkSummary.lowQualityWarning ? (

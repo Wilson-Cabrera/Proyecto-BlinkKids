@@ -95,12 +95,32 @@ export interface StabilityMetricsSummary {
   medianRecoveryMs: number | null;
 }
 
+export type VisionCorrection = "none" | "glasses" | "contacts" | "both";
+
+export type DailyScreenHours = "under_2h" | "2_to_4h" | "4_to_6h" | "over_6h";
+
+export type PrimaryScreenDevice = "phone" | "tablet" | "computer" | "tv_console";
+
+export type EyeSymptom =
+  | "dryness_burning"
+  | "blurry_vision"
+  | "eye_rubbing"
+  | "red_eyes"
+  | "fatigue_headache";
+
+export type EyeDropsUsage = "none" | "artificial_tears" | "other_treatment";
+
 export interface Profile {
   id: string;
   code: string;
   ageYears: number;
   sex?: "F" | "M" | "other" | "unspecified";
   wearsGlasses: boolean;
+  visionCorrection: VisionCorrection;
+  dailyScreenHours?: DailyScreenHours;
+  primaryDevice?: PrimaryScreenDevice;
+  eyeSymptoms?: EyeSymptom[];
+  eyeDropsUsage?: EyeDropsUsage;
   notes?: string;
   createdAtIso: string;
   updatedAtIso: string;
@@ -112,6 +132,11 @@ export interface SessionRecord {
   profileCode: string;
   profileAgeYears: number;
   profileWearsGlasses: boolean;
+  profileVisionCorrection?: VisionCorrection;
+  profileDailyScreenHours?: DailyScreenHours;
+  profilePrimaryDevice?: PrimaryScreenDevice;
+  profileEyeSymptoms?: EyeSymptom[];
+  profileEyeDropsUsage?: EyeDropsUsage;
   sessionType: SessionType;
   stimulusId: string;
   plannedDurationMs: number;

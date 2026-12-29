@@ -1,3 +1,10 @@
+import {
+  formatDailyScreenHours,
+  formatEyeDropsUsage,
+  formatEyeSymptoms,
+  formatPrimaryDevice,
+  formatVisionCorrection,
+} from "../profile-context.ts";
 import type { BlinkEvent, SessionRecord } from "../types.ts";
 
 const STIMULUS_LABELS: Record<string, string> = {
@@ -172,6 +179,35 @@ export function buildClinicalReportHtml(session: SessionRecord): string {
   const deviceLabel = session.deviceModel
     ? `${session.devicePlatform} · ${session.deviceModel}`
     : session.devicePlatform;
+  const correctionLabel = formatVisionCorrection(
+    session.profileVisionCorrection,
+    session.profileWearsGlasses,
+    false,
+  );
+  const screenHoursLabel = formatDailyScreenHours(session.profileDailyScreenHours, false);
+  const primaryDeviceLabel = formatPrimaryDevice(session.profilePrimaryDevice);
+  const symptomsLabel = formatEyeSymptoms(session.profileEyeSymptoms);
+  const eyeDropsLabel = formatEyeDropsUsage(session.profileEyeDropsUsage);
+
+  const contextItems = [
+    screenHoursLabel
+      ? `<div class="context-item"><span class="context-key">Pantallas/día:</span> <span class="context-val">${escapeHtml(screenHoursLabel)}</span></div>`
+      : "",
+    primaryDeviceLabel
+      ? `<div class="context-item"><span class="context-key">Pantalla principal:</span> <span class="context-val">${escapeHtml(primaryDeviceLabel)}</span></div>`
+      : "",
+    eyeDropsLabel
+      ? `<div class="context-item"><span class="context-key">Gotas / tratamiento:</span> <span class="context-val">${escapeHtml(eyeDropsLabel)}</span></div>`
+      : "",
+    symptomsLabel
+      ? `<div class="context-item context-item-wide"><span class="context-key">Molestias habituales:</span> <span class="context-val">${escapeHtml(symptomsLabel)}</span></div>`
+      : "",
+  ].filter(Boolean);
+
+  const profileContextBlock =
+    contextItems.length > 0
+      ? `<div class="context-strip">${contextItems.join("")}</div>`
+      : "";
 
   const qualityBanner = b.lowQualityWarning
     ? `<div class="banner banner-warn">
@@ -343,6 +379,31 @@ export function buildClinicalReportHtml(session: SessionRecord): string {
       font-weight: 700;
       color: #142433;
     }
+    .context-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 16px;
+      background: #FCFDFE;
+      border: 1px solid #DCE6EE;
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 12px;
+      font-size: 10.5px;
+    }
+    .context-item {
+      color: #142433;
+    }
+    .context-item-wide {
+      flex-basis: 100%;
+    }
+    .context-key {
+      color: #64748B;
+      font-weight: 600;
+    }
+    .context-val {
+      color: #142433;
+      font-weight: 600;
+    }
     .banner {
       padding: 8px 12px;
       border-radius: 8px;
@@ -500,12 +561,12 @@ export function buildClinicalReportHtml(session: SessionRecord): string {
 
     <div class="patient-strip">
       <div>
-        <div class="patient-cell-label">Paciente / Código</div>
+        <div class="patient-cell-label">Nombre / Perfil</div>
         <div class="patient-cell-val">${escapeHtml(session.profileCode)}</div>
       </div>
       <div>
-        <div class="patient-cell-label">Edad · Anteojos</div>
-        <div class="patient-cell-val">${session.profileAgeYears} años · ${session.profileWearsGlasses ? "Sí usa" : "No usa"}</div>
+        <div class="patient-cell-label">Edad · Corrección visual</div>
+        <div class="patient-cell-val">${session.profileAgeYears} años · ${escapeHtml(correctionLabel)}</div>
       </div>
       <div>
         <div class="patient-cell-label">Duración · Estímulo</div>
@@ -516,6 +577,8 @@ export function buildClinicalReportHtml(session: SessionRecord): string {
         <div class="patient-cell-val">${escapeHtml(deviceLabel)}</div>
       </div>
     </div>
+
+    ${profileContextBlock}
 
     ${qualityBanner}
 

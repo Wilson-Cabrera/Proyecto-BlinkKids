@@ -1,13 +1,19 @@
+import { resolveVisionCorrection } from "../../core/profile-context.ts";
 import type {
   BlinkClassification,
   BlinkEvent,
   BlinkMetricsSummary,
   CalibrationProfile,
+  DailyScreenHours,
   DevicePlatform,
+  EyeDropsUsage,
+  EyeSymptom,
+  PrimaryScreenDevice,
   SessionRecord,
   SessionType,
   StabilityEpisode,
   StabilityMetricsSummary,
+  VisionCorrection,
 } from "../../core/types.ts";
 import type { SqlBindValue, SqlDatabase } from "../driver.ts";
 import { generateUuid } from "../id.ts";
@@ -29,6 +35,11 @@ interface SessionJoinRow {
   profile_code: string;
   profile_age_years: number;
   profile_wears_glasses: number;
+  profile_vision_correction: VisionCorrection | null;
+  profile_daily_screen_hours: DailyScreenHours | null;
+  profile_primary_device: PrimaryScreenDevice | null;
+  profile_eye_symptoms_json: string | null;
+  profile_eye_drops_usage: EyeDropsUsage | null;
   session_type: SessionType;
   stimulus_id: string;
   planned_duration_ms: number;
@@ -75,6 +86,11 @@ export interface SessionListItem {
   profileCode: string;
   profileAgeYears: number;
   profileWearsGlasses: boolean;
+  profileVisionCorrection?: VisionCorrection;
+  profileDailyScreenHours?: DailyScreenHours;
+  profilePrimaryDevice?: PrimaryScreenDevice;
+  profileEyeSymptoms?: EyeSymptom[];
+  profileEyeDropsUsage?: EyeDropsUsage;
   sessionType: SessionType;
   stimulusId: string;
   plannedDurationMs: number;
@@ -98,14 +114,30 @@ function parseSummaryPayload(summaryJson: string): StoredSummaryPayload {
   return JSON.parse(summaryJson) as StoredSummaryPayload;
 }
 
+function parseEyeSymptoms(raw: string | null): EyeSymptom[] | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return undefined;
+    return parsed as EyeSymptom[];
+  } catch {
+    return undefined;
+  }
+}
+
 function mapSessionListItem(row: SessionJoinRow): SessionListItem {
   const { blinkSummary, stabilitySummary } = parseSummaryPayload(row.summary_json);
-  return {
+  const visionCorrection = resolveVisionCorrection(
+    row.profile_vision_correction ?? undefined,
+    row.profile_wears_glasses === 1,
+  );
+  const item: SessionListItem = {
     id: row.id,
     profileId: row.profile_id,
     profileCode: row.profile_code,
     profileAgeYears: row.profile_age_years,
     profileWearsGlasses: row.profile_wears_glasses === 1,
+    profileVisionCorrection: visionCorrection,
     sessionType: row.session_type,
     stimulusId: row.stimulus_id,
     plannedDurationMs: row.planned_duration_ms,
@@ -118,6 +150,20 @@ function mapSessionListItem(row: SessionJoinRow): SessionListItem {
     blinkSummary,
     stabilitySummary,
   };
+  if (row.profile_daily_screen_hours) {
+    item.profileDailyScreenHours = row.profile_daily_screen_hours;
+  }
+  if (row.profile_primary_device) {
+    item.profilePrimaryDevice = row.profile_primary_device;
+  }
+  const symptoms = parseEyeSymptoms(row.profile_eye_symptoms_json);
+  if (symptoms) {
+    item.profileEyeSymptoms = symptoms;
+  }
+  if (row.profile_eye_drops_usage) {
+    item.profileEyeDropsUsage = row.profile_eye_drops_usage;
+  }
+  return item;
 }
 
 function mapBlinkEventRow(row: BlinkEventRow): BlinkEvent {
@@ -321,6 +367,11 @@ export async function getSessionById(db: SqlDatabase, id: string): Promise<Sessi
        p.code AS profile_code,
        p.age_years AS profile_age_years,
        p.wears_glasses AS profile_wears_glasses,
+       p.vision_correction AS profile_vision_correction,
+       p.daily_screen_hours AS profile_daily_screen_hours,
+       p.primary_device AS profile_primary_device,
+       p.eye_symptoms_json AS profile_eye_symptoms_json,
+       p.eye_drops_usage AS profile_eye_drops_usage,
        s.session_type,
        s.stimulus_id,
        s.planned_duration_ms,
@@ -405,6 +456,11 @@ export async function listSessionSummaries(
        p.code AS profile_code,
        p.age_years AS profile_age_years,
        p.wears_glasses AS profile_wears_glasses,
+       p.vision_correction AS profile_vision_correction,
+       p.daily_screen_hours AS profile_daily_screen_hours,
+       p.primary_device AS profile_primary_device,
+       p.eye_symptoms_json AS profile_eye_symptoms_json,
+       p.eye_drops_usage AS profile_eye_drops_usage,
        s.session_type,
        s.stimulus_id,
        s.planned_duration_ms,

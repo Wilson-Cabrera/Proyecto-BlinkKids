@@ -71,7 +71,7 @@ function RootNavigator() {
         name="profile-form"
         options={{
           presentation: "modal",
-          title: "Perfil de paciente",
+          title: "Perfil",
           headerBackButtonDisplayMode: "minimal",
         }}
       />

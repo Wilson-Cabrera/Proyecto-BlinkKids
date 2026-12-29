@@ -1,6 +1,6 @@
 import type { SqlDatabase } from "./driver.ts";
 
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 export interface SchemaMigration {
   version: number;
@@ -100,6 +100,34 @@ export const MIGRATIONS: readonly SchemaMigration[] = [
 
       CREATE INDEX IF NOT EXISTS idx_stability_episodes_session_idx
         ON stability_episodes(session_id, episode_index ASC);
+    `,
+  },
+  {
+    version: 2,
+    name: "add_profile_visual_context",
+    sql: `
+      ALTER TABLE profiles
+        ADD COLUMN vision_correction TEXT NOT NULL DEFAULT 'none'
+        CHECK (vision_correction IN ('none', 'glasses', 'contacts', 'both'));
+
+      ALTER TABLE profiles
+        ADD COLUMN daily_screen_hours TEXT
+        CHECK (daily_screen_hours IS NULL OR daily_screen_hours IN ('under_2h', '2_to_4h', '4_to_6h', 'over_6h'));
+
+      ALTER TABLE profiles
+        ADD COLUMN primary_device TEXT
+        CHECK (primary_device IS NULL OR primary_device IN ('phone', 'tablet', 'computer', 'tv_console'));
+
+      ALTER TABLE profiles
+        ADD COLUMN eye_symptoms_json TEXT;
+
+      ALTER TABLE profiles
+        ADD COLUMN eye_drops_usage TEXT
+        CHECK (eye_drops_usage IS NULL OR eye_drops_usage IN ('none', 'artificial_tears', 'other_treatment'));
+
+      UPDATE profiles
+        SET vision_correction = 'glasses'
+        WHERE wears_glasses = 1;
     `,
   },
 ];

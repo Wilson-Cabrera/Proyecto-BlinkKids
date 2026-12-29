@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -32,49 +32,72 @@ import { AppIcon, type AppIconName } from "@/components/app-icon";
 import { BlinkEyeMark } from "@/components/brand-logo";
 import { Button } from "@/components/button";
 import { CompletionBadge } from "@/components/completion-badge";
-import { SegmentedControl } from "@/components/segmented-control";
+import {
+  ProfileVisualContextFields,
+  type ProfileVisualContextValue,
+} from "@/components/profile-visual-context";
 import { ThemedText } from "@/components/themed-text";
+import {
+  correctionImpliesGlasses,
+  formatDailyScreenHours,
+  formatVisionCorrection,
+} from "@/core/profile-context";
 import { useDatabase } from "@/db";
 import { radius, shadows, spacing, type, useBrandColors } from "@/theme";
 
-const TOTAL_STEPS = 3;
 const MIN_AGE = 8;
 const MAX_AGE = 17;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
-const GLASSES_OPTIONS = [
-  { value: "no", label: "No usa" },
-  { value: "yes", label: "Sí, usa anteojos" },
-] as const;
-
-type GlassesChoice = (typeof GLASSES_OPTIONS)[number]["value"];
+const DEFAULT_VISUAL_CONTEXT: ProfileVisualContextValue = {
+  visionCorrection: "none",
+  dailyScreenHours: undefined,
+  primaryDevice: undefined,
+  eyeSymptoms: [],
+  eyeDropsUsage: undefined,
+};
 
 export function OnboardingScreen() {
   const brand = useBrandColors();
   const reducedMotion = useReducedMotion();
   const { activeProfile, createAndSelectProfile, completeOnboarding } = useDatabase();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  const totalSteps = activeProfile ? 3 : 4;
 
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [code, setCode] = useState("");
   const [codeFocused, setCodeFocused] = useState(false);
   const [ageYears, setAgeYears] = useState(11);
-  const [glassesChoice, setGlassesChoice] = useState<GlassesChoice>("no");
+  const [visualContext, setVisualContext] = useState<ProfileVisualContextValue>(
+    DEFAULT_VISUAL_CONTEXT,
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const wearsGlasses = glassesChoice === "yes";
+  const trimmedCode = code.trim();
 
   const goToStep = useCallback(
     (nextStep: number) => {
-      const clamped = Math.max(0, Math.min(TOTAL_STEPS - 1, nextStep));
+      const clamped = Math.max(0, Math.min(totalSteps - 1, nextStep));
       if (clamped === step) return;
+
+      // Require a valid short name before advancing from basic profile step to visual context step
+      if (!activeProfile && step === 2 && clamped > 2 && trimmedCode.length < 2) {
+        setError("Escribí un nombre o apodo de al menos 2 caracteres (ej. Sofía o Mateo).");
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+        return;
+      }
+
+      setError(null);
       setDirection(clamped > step ? 1 : -1);
       setStep(clamped);
       Keyboard.dismiss();
       Haptics.selectionAsync().catch(() => {});
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
     },
-    [step],
+    [activeProfile, step, totalSteps, trimmedCode.length],
   );
 
   const handleNext = useCallback(() => {
@@ -91,32 +114,47 @@ export function OnboardingScreen() {
     router.replace("/(tabs)");
   }, [completeOnboarding]);
 
-  const handleCreateProfile = useCallback(async () => {
-    const trimmed = code.trim();
-    if (trimmed.length < 2) {
-      setError("Escribí un nombre corto o código de al menos 2 caracteres (ej. Sofía o BK-001).");
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-      return;
-    }
+  const persistNewProfile = useCallback(
+    async (includeVisualContext: boolean) => {
+      if (trimmedCode.length < 2) {
+        setError("Escribí un nombre o apodo de al menos 2 caracteres (ej. Sofía o Mateo).");
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+        if (step !== 2) {
+          setDirection(-1);
+          setStep(2);
+        }
+        return;
+      }
 
-    setError(null);
-    setSaving(true);
-    try {
-      await createAndSelectProfile({
-        code: trimmed,
-        ageYears,
-        wearsGlasses,
-      });
-      await completeOnboarding();
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      router.replace("/(tabs)");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "No se pudo crear el perfil.";
-      setError(msg);
-    } finally {
-      setSaving(false);
-    }
-  }, [ageYears, code, completeOnboarding, createAndSelectProfile, wearsGlasses]);
+      setError(null);
+      setSaving(true);
+      try {
+        const visionCorrection = includeVisualContext ? visualContext.visionCorrection : "none";
+        await createAndSelectProfile({
+          code: trimmedCode,
+          ageYears,
+          visionCorrection,
+          wearsGlasses: correctionImpliesGlasses(visionCorrection),
+          dailyScreenHours: includeVisualContext ? visualContext.dailyScreenHours : undefined,
+          primaryDevice: includeVisualContext ? visualContext.primaryDevice : undefined,
+          eyeSymptoms:
+            includeVisualContext && visualContext.eyeSymptoms.length > 0
+              ? visualContext.eyeSymptoms
+              : undefined,
+          eyeDropsUsage: includeVisualContext ? visualContext.eyeDropsUsage : undefined,
+        });
+        await completeOnboarding();
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        router.replace("/(tabs)");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "No se pudo crear el perfil.";
+        setError(msg);
+      } finally {
+        setSaving(false);
+      }
+    },
+    [ageYears, completeOnboarding, createAndSelectProfile, step, trimmedCode, visualContext],
+  );
 
   const swipeGesture = useMemo(
     () =>
@@ -148,8 +186,12 @@ export function OnboardingScreen() {
       ? FadeOutLeft.duration(170).easing(EASE_OUT)
       : FadeOutRight.duration(170).easing(EASE_OUT);
 
-  const trimmedCode = code.trim();
   const previewInitials = trimmedCode.length >= 2 ? trimmedCode.slice(0, 2).toUpperCase() : "BK";
+  const previewSubtitleParts = [
+    `${ageYears} años`,
+    formatVisionCorrection(visualContext.visionCorrection, false, true),
+    formatDailyScreenHours(visualContext.dailyScreenHours, true),
+  ].filter(Boolean);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: brand.canvas }]}>
@@ -163,11 +205,11 @@ export function OnboardingScreen() {
             <View style={styles.stepLabelGroup}>
               <BlinkEyeMark size={26} />
               <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
-                Paso {step + 1} de {TOTAL_STEPS}
+                Paso {step + 1} de {totalSteps}
               </ThemedText>
             </View>
 
-            {step < TOTAL_STEPS - 1 ? (
+            {step < totalSteps - 1 ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Omitir bienvenida"
@@ -189,7 +231,7 @@ export function OnboardingScreen() {
           </View>
 
           <View style={styles.progressRow} accessibilityRole="progressbar">
-            {Array.from({ length: TOTAL_STEPS }).map((_, idx) => (
+            {Array.from({ length: totalSteps }).map((_, idx) => (
               <ProgressSegment
                 key={idx}
                 filled={idx <= step}
@@ -202,6 +244,7 @@ export function OnboardingScreen() {
 
         <GestureDetector gesture={swipeGesture}>
           <ScrollView
+            ref={scrollRef}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -245,11 +288,8 @@ export function OnboardingScreen() {
                   </View>
 
                   <View style={[styles.heroBadge, { backgroundColor: brand.primaryHeroTint }]}>
-                    <ThemedText
-                      variant="eyebrow"
-                      style={{ color: brand.onPrimaryHero }}
-                    >
-                      Blink Kids · 8 a 17 años
+                    <ThemedText variant="eyebrow" style={{ color: brand.onPrimaryHero }}>
+                      Blink Kids · En casa · 8 a 17 años
                     </ThemedText>
                   </View>
 
@@ -258,22 +298,22 @@ export function OnboardingScreen() {
                       variant="largeTitle"
                       style={{ color: brand.onPrimaryHero, textAlign: "center" }}
                     >
-                      Cuidá tu vista frente a las pantallas
+                      Cuidá su vista frente a las pantallas
                     </ThemedText>
                     <ThemedText
                       variant="subhead"
                       style={{ color: brand.onPrimaryHeroSubtle, textAlign: "center" }}
                     >
-                      Evaluaciones breves y cómodas para conocer cómo parpadeás y qué tan estable se
-                      mantiene tu visión.
+                      Evaluaciones breves y cómodas para conocer cómo parpadea y qué tan estable se
+                      mantiene su visión en el día a día.
                     </ThemedText>
                   </View>
                 </View>
 
-                {/* Grouped preview of the 2 core MVP evaluations */}
+                {/* Grouped preview of the 2 core evaluations */}
                 <View style={styles.sectionBlock}>
                   <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
-                    Qué vas a poder evaluar
+                    Qué van a poder evaluar
                   </ThemedText>
 
                   <View
@@ -309,7 +349,8 @@ export function OnboardingScreen() {
                 <View style={styles.inlineFootnote}>
                   <AppIcon name="check" size={14} color={brand.primary} />
                   <ThemedText variant="caption" style={{ color: brand.textSecondary, flex: 1 }}>
-                    Resultados claros para usar en casa e informe PDF listo para tu oftalmólogo.
+                    Pensado para usar en casa junto a un adulto y llevar el informe PDF al
+                    oftalmólogo.
                   </ThemedText>
                 </View>
               </Animated.View>
@@ -348,16 +389,13 @@ export function OnboardingScreen() {
                       { backgroundColor: brand.primarySoft, borderColor: brand.primary },
                     ]}
                   >
-                    <AppIcon name="shield" size={40} color={brand.primary} />
+                    <AppIcon name="shield" size={38} color={brand.primary} />
                   </View>
 
                   <View style={[styles.trustPill, { backgroundColor: brand.successSoft }]}>
                     <View style={[styles.trustDot, { backgroundColor: brand.success }]} />
-                    <ThemedText
-                      variant="eyebrow"
-                      style={{ color: brand.success }}
-                    >
-                      Cero grabación · 100% offline
+                    <ThemedText variant="eyebrow" style={{ color: brand.success }}>
+                      Sin cuentas · Cero grabación · 100% local
                     </ThemedText>
                   </View>
 
@@ -366,52 +404,58 @@ export function OnboardingScreen() {
                       variant="largeTitle"
                       style={{ color: brand.textPrimary, textAlign: "center" }}
                     >
-                      Nunca grabamos video ni fotos
+                      Simple, guiado y privado
                     </ThemedText>
                     <ThemedText
                       variant="subhead"
                       style={{ color: brand.textSecondary, textAlign: "center" }}
                     >
-                      La cámara solo detecta el movimiento de los párpados en tiempo real para cuidar
-                      la privacidad de chicos y familias.
+                      No necesitás crear una cuenta ni subir datos a internet. La cámara solo mide
+                      el cierre de los párpados en tiempo real y descarta cada imagen al instante.
                     </ThemedText>
                   </View>
                 </View>
 
-                {/* Grouped privacy guarantees */}
-                <View
-                  style={[
-                    styles.groupedList,
-                    {
-                      backgroundColor: brand.surface,
-                      borderColor: brand.border,
-                      boxShadow: shadows.card,
-                    },
-                  ]}
-                >
-                  <GroupedFeatureRow
-                    icon="eye"
-                    tint={brand.primary}
-                    tintBg={brand.primarySoft}
-                    title="Procesamiento en memoria"
-                    subtitle="Cada imagen se analiza al instante y se descarta sin guardarse."
-                  />
-                  <View style={[styles.hairline, { backgroundColor: brand.border }]} />
-                  <GroupedFeatureRow
-                    icon="shield"
-                    tint={brand.success}
-                    tintBg={brand.successSoft}
-                    title="Solo en este teléfono"
-                    subtitle="Las mediciones quedan en el dispositivo; solo salen si elegís compartir."
-                  />
-                  <View style={[styles.hairline, { backgroundColor: brand.border }]} />
-                  <GroupedFeatureRow
-                    icon="check"
-                    tint={brand.secondary}
-                    tintBg={brand.secondarySoft}
-                    title="Sin datos personales"
-                    subtitle="Podés usar un apodo corto o código anónimo (ej. BK-001)."
-                  />
+                {/* 3-step visual walkthrough of a home session */}
+                <View style={styles.sectionBlock}>
+                  <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
+                    Cómo funciona en casa
+                  </ThemedText>
+
+                  <View
+                    style={[
+                      styles.groupedList,
+                      {
+                        backgroundColor: brand.surface,
+                        borderColor: brand.border,
+                        boxShadow: shadows.card,
+                      },
+                    ]}
+                  >
+                    <NumberedStepRow
+                      number="1"
+                      tint={brand.primary}
+                      tintBg={brand.primarySoft}
+                      title="Ubicá el rostro en 10 segundos"
+                      subtitle="Una guía rápida verifica la luz y calibra los párpados antes de empezar."
+                    />
+                    <View style={[styles.hairline, { backgroundColor: brand.border }]} />
+                    <NumberedStepRow
+                      number="2"
+                      tint={brand.secondary}
+                      tintBg={brand.secondarySoft}
+                      title="Hacé la actividad durante 2 minutos"
+                      subtitle="El chico mira un estímulo cómodo y natural mientras la app analiza en silencio."
+                    />
+                    <View style={[styles.hairline, { backgroundColor: brand.border }]} />
+                    <NumberedStepRow
+                      number="3"
+                      tint={brand.success}
+                      tintBg={brand.successSoft}
+                      title="Revisá el resultado y compartilo"
+                      subtitle="Todo queda en este teléfono; si querés, generás un PDF listo para el oftalmólogo."
+                    />
+                  </View>
                 </View>
               </Animated.View>
             ) : null}
@@ -450,8 +494,8 @@ export function OnboardingScreen() {
                         variant="subhead"
                         style={{ color: brand.textSecondary, textAlign: "center" }}
                       >
-                        Ya tenés un perfil configurado en este dispositivo. Podés sumar otros
-                        perfiles cuando quieras desde Inicio o Ajustes.
+                        Ya tenés un perfil configurado en este teléfono. Podés editar sus datos o
+                        sumar otros perfiles cuando quieras desde Inicio o Ajustes.
                       </ThemedText>
                     </View>
 
@@ -478,8 +522,17 @@ export function OnboardingScreen() {
                           {activeProfile.code}
                         </ThemedText>
                         <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                          {activeProfile.ageYears} años ·{" "}
-                          {activeProfile.wearsGlasses ? "Usa anteojos" : "Sin anteojos"}
+                          {[
+                            `${activeProfile.ageYears} años`,
+                            formatVisionCorrection(
+                              activeProfile.visionCorrection,
+                              activeProfile.wearsGlasses,
+                              true,
+                            ),
+                            formatDailyScreenHours(activeProfile.dailyScreenHours, true),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </ThemedText>
                       </View>
                     </View>
@@ -488,17 +541,18 @@ export function OnboardingScreen() {
                   <>
                     <View style={styles.textBlock}>
                       <ThemedText variant="eyebrow" style={{ color: brand.primary }}>
-                        Paso final
+                        Primer perfil
                       </ThemedText>
                       <ThemedText variant="largeTitle" style={{ color: brand.textPrimary }}>
-                        Creá tu primer perfil
+                        ¿Quién va a usar Blink Kids?
                       </ThemedText>
                       <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
-                        Solo pedimos lo mínimo para adaptar los estímulos y guardar cada evaluación.
+                        Creá un perfil en este teléfono para guardar sus mediciones. Después podés
+                        sumar más perfiles si lo usan hermanos.
                       </ThemedText>
                     </View>
 
-                    {/* Live interactive preview strip matching Home ProfileBanner */}
+                    {/* Live interactive preview strip */}
                     <View
                       style={[
                         styles.livePreviewStrip,
@@ -521,10 +575,10 @@ export function OnboardingScreen() {
                           }}
                           numberOfLines={1}
                         >
-                          {trimmedCode || "Tu nombre o código"}
+                          {trimmedCode || "Nombre o apodo"}
                         </ThemedText>
                         <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                          {ageYears} años · {wearsGlasses ? "Usa anteojos" : "Sin anteojos"}
+                          {ageYears} años · {ageYears <= 12 ? "Grupo 8–12 años" : "Grupo 13–17 años"}
                         </ThemedText>
                       </View>
                       <View style={[styles.localPill, { backgroundColor: brand.surface }]}>
@@ -532,12 +586,12 @@ export function OnboardingScreen() {
                           variant="caption"
                           style={{ color: brand.primary, fontWeight: "700" }}
                         >
-                          Local
+                          Solo local
                         </ThemedText>
                       </View>
                     </View>
 
-                    {/* Grouped profile form */}
+                    {/* Basic profile card */}
                     <View
                       style={[
                         styles.formCard,
@@ -553,7 +607,7 @@ export function OnboardingScreen() {
                           variant="subhead"
                           style={{ color: brand.textPrimary, fontWeight: "600" }}
                         >
-                          Nombre corto o código anónimo
+                          Nombre o apodo
                         </ThemedText>
                         <TextInput
                           value={code}
@@ -563,10 +617,11 @@ export function OnboardingScreen() {
                           }}
                           onFocus={() => setCodeFocused(true)}
                           onBlur={() => setCodeFocused(false)}
-                          placeholder="Ej. Sofía o BK-001"
+                          placeholder="Ej. Sofía o Mateo"
                           placeholderTextColor={brand.textSecondary}
                           autoCapitalize="words"
                           autoCorrect={false}
+                          maxLength={40}
                           clearButtonMode="while-editing"
                           returnKeyType="done"
                           style={[
@@ -584,6 +639,9 @@ export function OnboardingScreen() {
                           ]}
                           testID="onboarding-profile-code"
                         />
+                        <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                          No hace falta apellido; se guarda únicamente en este dispositivo.
+                        </ThemedText>
                       </View>
 
                       <View style={[styles.formDivider, { backgroundColor: brand.border }]} />
@@ -664,22 +722,6 @@ export function OnboardingScreen() {
                         </View>
                       </View>
 
-                      <View style={[styles.formDivider, { backgroundColor: brand.border }]} />
-
-                      <View style={styles.field}>
-                        <ThemedText
-                          variant="subhead"
-                          style={{ color: brand.textPrimary, fontWeight: "600" }}
-                        >
-                          ¿Usa anteojos habitualmente?
-                        </ThemedText>
-                        <SegmentedControl
-                          options={GLASSES_OPTIONS}
-                          value={glassesChoice}
-                          onChange={setGlassesChoice}
-                        />
-                      </View>
-
                       {error ? (
                         <View style={[styles.errorBox, { backgroundColor: brand.dangerSoft }]}>
                           <ThemedText variant="caption" style={{ color: brand.danger }}>
@@ -692,12 +734,87 @@ export function OnboardingScreen() {
                 )}
               </Animated.View>
             ) : null}
+
+            {!activeProfile && step === 3 ? (
+              <Animated.View
+                key="step-3"
+                entering={enteringAnim}
+                exiting={exitingAnim}
+                style={styles.stepBody}
+              >
+                <View style={styles.textBlock}>
+                  <ThemedText variant="eyebrow" style={{ color: brand.primary }}>
+                    Último paso · Hábitos visuales
+                  </ThemedText>
+                  <ThemedText variant="largeTitle" style={{ color: brand.textPrimary }}>
+                    Contanos un poco sobre {trimmedCode || "su vista"}
+                  </ThemedText>
+                  <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
+                    Son preguntas de un toque que ayudan a interpretar mejor los resultados y
+                    enriquecen el informe para el oftalmólogo.
+                  </ThemedText>
+                </View>
+
+                <View
+                  style={[
+                    styles.livePreviewStrip,
+                    { backgroundColor: brand.surfaceMuted, borderColor: brand.border },
+                  ]}
+                >
+                  <View style={[styles.previewAvatar, { backgroundColor: brand.primary }]}>
+                    <ThemedText
+                      variant="subhead"
+                      style={{ color: brand.onPrimary, fontWeight: "700" }}
+                    >
+                      {previewInitials}
+                    </ThemedText>
+                  </View>
+                  <View style={styles.previewInfo}>
+                    <ThemedText
+                      variant="headline"
+                      style={{ color: brand.textPrimary }}
+                      numberOfLines={1}
+                    >
+                      {trimmedCode}
+                    </ThemedText>
+                    <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+                      {previewSubtitleParts.join(" · ")}
+                    </ThemedText>
+                  </View>
+                </View>
+
+                <View
+                  style={[
+                    styles.formCard,
+                    {
+                      backgroundColor: brand.surface,
+                      borderColor: brand.border,
+                      boxShadow: shadows.card,
+                    },
+                  ]}
+                >
+                  <ProfileVisualContextFields
+                    value={visualContext}
+                    onChange={setVisualContext}
+                    embedded
+                  />
+
+                  {error ? (
+                    <View style={[styles.errorBox, { backgroundColor: brand.dangerSoft }]}>
+                      <ThemedText variant="caption" style={{ color: brand.danger }}>
+                        {error}
+                      </ThemedText>
+                    </View>
+                  ) : null}
+                </View>
+              </Animated.View>
+            ) : null}
           </ScrollView>
         </GestureDetector>
 
         {/* Bottom action bar */}
         <View style={[styles.footer, { borderTopColor: brand.border }]}>
-          {step < TOTAL_STEPS - 1 ? (
+          {step < totalSteps - 1 ? (
             <View style={styles.footerRow}>
               {step > 0 ? (
                 <Button title="Atrás" variant="ghost" onPress={handleBack} style={styles.backBtn} />
@@ -730,16 +847,17 @@ export function OnboardingScreen() {
                 variant="primary"
                 size="lg"
                 loading={saving}
-                onPress={handleCreateProfile}
+                onPress={() => persistNewProfile(true)}
                 testID="onboarding-create-profile"
               />
               <View style={styles.footerSecondaryRow}>
                 <Button title="Atrás" variant="ghost" size="sm" onPress={handleBack} />
                 <Button
-                  title="Configurar después"
+                  title="Completar después"
                   variant="ghost"
                   size="sm"
-                  onPress={handleFinishWithoutNewProfile}
+                  disabled={saving}
+                  onPress={() => persistNewProfile(false)}
                 />
               </View>
             </View>
@@ -835,6 +953,39 @@ function GroupedFeatureRow({
             </View>
           ) : null}
         </View>
+        <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
+          {subtitle}
+        </ThemedText>
+      </View>
+    </View>
+  );
+}
+
+function NumberedStepRow({
+  number,
+  tint,
+  tintBg,
+  title,
+  subtitle,
+}: {
+  number: string;
+  tint: string;
+  tintBg: string;
+  title: string;
+  subtitle: string;
+}) {
+  const brand = useBrandColors();
+  return (
+    <View style={styles.featureRow}>
+      <View style={[styles.stepNumberBadge, { backgroundColor: tintBg }]}>
+        <ThemedText variant="headline" style={{ color: tint, fontWeight: "800" }}>
+          {number}
+        </ThemedText>
+      </View>
+      <View style={styles.featureText}>
+        <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
+          {title}
+        </ThemedText>
         <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
           {subtitle}
         </ThemedText>
@@ -980,6 +1131,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  stepNumberBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.full,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   featureText: {
     flex: 1,
     gap: 2,
@@ -1040,9 +1198,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   shieldEmblemOuter: {
-    width: 84,
-    height: 84,
-    borderRadius: 26,
+    width: 78,
+    height: 78,
+    borderRadius: 24,
     borderCurve: "continuous",
     borderWidth: 1.5,
     alignItems: "center",
