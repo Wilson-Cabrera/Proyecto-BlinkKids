@@ -47,6 +47,7 @@ Blink Kids permite evaluar la dinámica del parpadeo y la percepción de visión
 - [02 — Arquitectura y Modelo de Datos](docs/02-arquitectura-y-datos.md)
 - [03 — Protocolo de Medición y Sincronización](docs/03-protocolo-medicion.md)
 - [04 — Sistema de Diseño y Experiencia Pediátrica](docs/04-sistema-diseno.md)
+- [05 — Hitos y Estado del Proyecto](docs/05-hitos-y-estado.md)
 
 ---
 

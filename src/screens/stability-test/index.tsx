@@ -1,7 +1,7 @@
 import * as Device from "expo-device";
 import * as Haptics from "expo-haptics";
 import { Link, router } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, BackHandler, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -14,12 +14,17 @@ import {
 import { AppIcon } from "@/components/app-icon";
 import { Button } from "@/components/button";
 import { CalibrationGuidanceCard } from "@/components/calibration-guidance-card";
+import { CameraLaunchOverlay } from "@/components/camera-launch-overlay";
 import { CompletionBadge } from "@/components/completion-badge";
 import {
   STABILITY_STIMULUS_OPTIONS,
   StabilityStimulus,
   type StabilityStimulusId,
 } from "@/components/stability-stimulus";
+import {
+  type TestActivityOption,
+  TestOptionsSheet,
+} from "@/components/test-options-sheet";
 import { ThemedText } from "@/components/themed-text";
 import {
   BlinkCalibrator,
@@ -28,6 +33,8 @@ import {
   type CalibrationSnapshot,
   createDefaultCalibration,
   type DevicePlatform,
+  evaluateFaceFraming,
+  type FaceFramingFeedback,
   SessionClock,
   type SessionRecord,
   type StabilityState,
@@ -38,10 +45,18 @@ import { cameraHudColors, radius, shadows, spacing, useBrandColors } from "@/the
 
 type TestStage = "SETUP" | "CALIBRATING" | "RUNNING" | "SAVING" | "COMPLETED";
 
-const DURATION_CHOICES_SEC = [30, 60, 120, 180, 300] as const;
+const DURATION_CHOICES_SEC = [30, 60, 120, 180] as const;
 const FACE_LOST_BANNER_MS = 2000;
 const BLINK_PROMPT_FALLBACK_MS = 4500;
 const FINAL_EPISODE_GRACE_MS = 10_000;
+
+const STABILITY_SHEET_OPTIONS: readonly TestActivityOption<StabilityStimulusId>[] =
+  STABILITY_STIMULUS_OPTIONS.map((opt) => ({
+    id: opt.id,
+    title: opt.title,
+    subtitle: opt.subtitle,
+    icon: opt.id === "sharp_reading" ? "book" : opt.id === "sharp_symbols" ? "eye" : "target",
+  }));
 
 function formatDurationChip(sec: number): string {
   if (sec < 60) return `${sec} s`;
@@ -79,6 +94,8 @@ export function StabilityTestScreen() {
     researchSettings.defaultStabilityDurationSec,
   );
   const [visionError, setVisionError] = useState<string | null>(null);
+  const [optionsSheetOpen, setOptionsSheetOpen] = useState(false);
+  const [previewFraming, setPreviewFraming] = useState<FaceFramingFeedback | null>(null);
 
   const [calibrationSnap, setCalibrationSnap] = useState<CalibrationSnapshot | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -438,6 +455,23 @@ export function StabilityTestScreen() {
     ({ nativeEvent }: { nativeEvent: BlinkFrameNativeEvent }) => {
       const currentStage = stageRef.current;
 
+      if (currentStage === "SETUP") {
+        const now = Date.now();
+        if (now - lastCalibrationPaintRef.current >= 120) {
+          lastCalibrationPaintRef.current = now;
+          setPreviewFraming(
+            evaluateFaceFraming({
+              faceDetected: nativeEvent.faceDetected,
+              brightness: nativeEvent.brightness,
+              faceWidthRatio: nativeEvent.faceWidthRatio,
+              faceCenterX: nativeEvent.faceCenterX,
+              faceCenterY: nativeEvent.faceCenterY,
+            }),
+          );
+        }
+        return;
+      }
+
       if (currentStage === "CALIBRATING") {
         const calibrator = calibratorRef.current;
         if (!calibrator) return;
@@ -533,12 +567,25 @@ export function StabilityTestScreen() {
     [],
   );
 
-  const cameraMounted = permissionGranted && (stage === "CALIBRATING" || stage === "RUNNING");
-  const showPreview = stage === "CALIBRATING";
+  const cameraMounted =
+    Boolean(permissionGranted) &&
+    (stage === "SETUP" || stage === "CALIBRATING" || stage === "RUNNING");
+  const isFullBleedLaunch = stage === "SETUP" && permissionGranted !== false;
+  const showPreview = isFullBleedLaunch || stage === "CALIBRATING";
+
+  const selectedActivity = useMemo(
+    () =>
+      STABILITY_SHEET_OPTIONS.find((opt) => opt.id === stimulusId) ??
+      STABILITY_SHEET_OPTIONS[0],
+    [stimulusId],
+  );
 
   if (!activeProfile) {
     return (
-      <SafeAreaView edges={["bottom"]} style={[styles.safeArea, { backgroundColor: brand.canvas }]}>
+      <SafeAreaView
+        edges={["top", "bottom"]}
+        style={[styles.safeArea, { backgroundColor: brand.canvas }]}
+      >
         <View style={styles.centerContainer}>
           <View
             style={[
@@ -550,12 +597,12 @@ export function StabilityTestScreen() {
               Primero creá un perfil
             </ThemedText>
             <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
-              Necesitamos un perfil local (nombre corto o código anónimo) para registrar el Visual
-              Stability Test.
+              Agregá un nombre o apodo para registrar el Visual Stability Test en este teléfono.
             </ThemedText>
             <Link href="/profile-form" asChild>
               <Button title="Crear perfil" variant="primary" size="lg" />
             </Link>
+            <Button title="Volver" variant="ghost" size="sm" onPress={() => router.back()} />
           </View>
         </View>
       </SafeAreaView>
@@ -567,21 +614,28 @@ export function StabilityTestScreen() {
     : 0;
 
   return (
-    <SafeAreaView edges={["bottom"]} style={[styles.safeArea, { backgroundColor: brand.canvas }]}>
-      {/* Single BlinkVisionView instance transitions seamlessly from preview (calibrating) to headless (running) */}
+    <View
+      style={[
+        styles.safeArea,
+        { backgroundColor: isFullBleedLaunch ? brand.primaryDeep : brand.canvas },
+      ]}
+    >
+      {/* Single BlinkVisionView instance transitions seamlessly from full-bleed launch -> calibrating -> headless running */}
       {cameraMounted ? (
         <View
           style={
-            showPreview
-              ? [
-                  styles.cameraVisibleWrapper,
-                  {
-                    borderColor:
-                      calibrationSnap?.framing.tone === "ok" ? brand.success : brand.border,
-                    boxShadow: shadows.card,
-                  },
-                ]
-              : styles.cameraHeadlessWrapper
+            isFullBleedLaunch
+              ? styles.cameraFullBleedWrapper
+              : showPreview
+                ? [
+                    styles.cameraVisibleWrapper,
+                    {
+                      borderColor:
+                        calibrationSnap?.framing.tone === "ok" ? brand.accentCyan : brand.border,
+                      boxShadow: shadows.card,
+                    },
+                  ]
+                : styles.cameraHeadlessWrapper
           }
           pointerEvents={showPreview ? "auto" : "none"}
         >
@@ -592,7 +646,7 @@ export function StabilityTestScreen() {
             onVisionError={handleVisionError}
             style={styles.cameraFill}
           />
-          {showPreview ? (
+          {stage === "CALIBRATING" ? (
             <View style={styles.cameraOverlay} pointerEvents="none">
               <View
                 style={[
@@ -628,217 +682,122 @@ export function StabilityTestScreen() {
         </View>
       ) : null}
 
-      {stage === "SETUP" ? (
-        <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={styles.setupIntro}>
-            <View
-              style={[
-                styles.profilePillBar,
-                { backgroundColor: brand.surfaceMuted, borderColor: brand.border },
+      {stage === "SETUP" && permissionGranted === false ? (
+        <SafeAreaView
+          edges={["top", "bottom"]}
+          style={[styles.safeArea, { backgroundColor: brand.canvas }]}
+        >
+          <View style={styles.permissionTopBar}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Volver"
+              onPress={() => router.back()}
+              style={({ pressed }) => [
+                styles.permissionBackBtn,
+                { backgroundColor: brand.surfaceMuted, opacity: pressed ? 0.72 : 1 },
               ]}
             >
-              <View style={[styles.profileDot, { backgroundColor: brand.secondary }]} />
-              <ThemedText variant="caption" style={{ color: brand.textPrimary, fontWeight: "700" }}>
-                {activeProfile.code}
-              </ThemedText>
-              <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                · {activeProfile.ageYears} años
-                {activeProfile.wearsGlasses ? " · anteojos" : ""}
-              </ThemedText>
-            </View>
-
-            <View
-              style={[
-                styles.howItWorksStrip,
-                { backgroundColor: brand.surface, borderColor: brand.border },
-              ]}
-            >
-              <StepLine number="1" text="Mirá el estímulo nítido con calma." />
-              <StepLine number="2" text='Si se ve borroso, tocá "Se ve borroso".' />
-              <StepLine number="3" text="Parpadeá cuando te avisemos y contanos si aclaró." />
-            </View>
+              <AppIcon name="back" size={18} color={brand.textPrimary} />
+            </Pressable>
           </View>
-
-          {!nativeSupported ? (
-            <View style={[styles.noticeBox, { backgroundColor: brand.warningSoft }]}>
-              <ThemedText variant="subhead" style={{ color: brand.warning }}>
-                El módulo nativo MediaPipe requiere el Development Build (.apk) instalado en tu
-                dispositivo.
-              </ThemedText>
-            </View>
-          ) : null}
-
-          {visionError ? (
-            <View style={[styles.noticeBox, { backgroundColor: brand.dangerSoft }]}>
-              <ThemedText variant="subhead" style={{ color: brand.danger }}>
-                {visionError}
-              </ThemedText>
-            </View>
-          ) : null}
-
-          {permissionGranted === false ? (
+          <View style={styles.centerContainer}>
             <View
               style={[
-                styles.card,
-                { backgroundColor: brand.surface, borderColor: brand.secondary, boxShadow: shadows.card },
+                styles.permissionCard,
+                { backgroundColor: brand.surface, boxShadow: shadows.card },
               ]}
             >
-              <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-                Permití la cámara frontal
+              <View style={[styles.permissionIcon, { backgroundColor: brand.secondarySoft }]}>
+                <AppIcon name="camera" size={28} color={brand.secondary} />
+              </View>
+              <ThemedText
+                variant="title"
+                style={{ color: brand.textPrimary, textAlign: "center" }}
+              >
+                Activá la cámara frontal
               </ThemedText>
-              <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
-                Blink Kids sincroniza tus respuestas con el parpadeo real en memoria y nunca graba
-                videos ni fotos.
+              <ThemedText
+                variant="subhead"
+                style={{ color: brand.textSecondary, textAlign: "center" }}
+              >
+                Sincronizamos tus respuestas con el parpadeo en vivo y nunca grabamos videos ni
+                fotos.
               </ThemedText>
               <Button
-                title="Permitir cámara frontal"
+                title="Activar cámara"
+                icon="camera"
                 variant="secondarySolid"
+                size="lg"
                 onPress={handleRequestPermission}
+                style={styles.fullWidthBtn}
               />
             </View>
-          ) : null}
-
-          <View style={styles.setupSection}>
-            <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
-              1 · Estímulo nítido
-            </ThemedText>
-            <View style={styles.optionStack}>
-              {STABILITY_STIMULUS_OPTIONS.map((opt) => {
-                const selected = stimulusId === opt.id;
-                return (
-                  <Pressable
-                    key={opt.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
-                      setStimulusId(opt.id);
-                    }}
-                    style={({ pressed }) => [
-                      styles.stimulusOption,
-                      {
-                        backgroundColor: selected ? brand.secondarySoft : brand.surface,
-                        borderColor: selected ? brand.secondary : brand.border,
-                        borderWidth: selected ? 1.5 : 1,
-                        opacity: pressed ? 0.82 : 1,
-                      },
-                    ]}
-                  >
-                    <View style={styles.stimulusOptionText}>
-                      <ThemedText
-                        variant="headline"
-                        style={{ color: selected ? brand.secondary : brand.textPrimary }}
-                      >
-                        {opt.title}
-                      </ThemedText>
-                      <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                        {opt.subtitle}
-                      </ThemedText>
-                    </View>
-                    <View
-                      style={[
-                        styles.checkCircle,
-                        {
-                          backgroundColor: selected ? brand.secondary : "transparent",
-                          borderColor: selected ? brand.secondary : brand.border,
-                        },
-                      ]}
-                    >
-                      {selected ? (
-                        <AppIcon name="check" size={12} color={brand.onSecondary} />
-                      ) : null}
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
           </View>
-
-          <View style={styles.setupSection}>
-            <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
-              2 · Duración de la prueba
-            </ThemedText>
-            <View style={[styles.durationTrack, { backgroundColor: brand.surfaceMuted }]}>
-              {DURATION_CHOICES_SEC.map((sec) => {
-                const selected = durationSec === sec;
-                return (
-                  <Pressable
-                    key={sec}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
-                      setDurationSec(sec);
-                    }}
-                    style={({ pressed }) => [
-                      styles.durationChip,
-                      {
-                        backgroundColor: selected ? brand.surface : "transparent",
-                        boxShadow: selected ? shadows.card : undefined,
-                        opacity: pressed ? 0.8 : 1,
-                      },
-                    ]}
-                  >
-                    <ThemedText
-                      variant="caption"
-                      style={[
-                        styles.tabularText,
-                        {
-                          color: selected ? brand.secondary : brand.textSecondary,
-                          fontWeight: selected ? "700" : "600",
-                        },
-                      ]}
-                    >
-                      {formatDurationChip(sec)}
-                    </ThemedText>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-              Estándar clínico recomendado: 2 min · 30 s sirve para una prueba rápida.
-            </ThemedText>
-          </View>
-
-          <Button
-            title="Comenzar calibración guiada"
-            variant="secondarySolid"
-            size="lg"
-            disabled={!permissionGranted}
-            onPress={handleStartCalibration}
-            testID="stability-test-start-calibration"
-          />
-        </ScrollView>
+        </SafeAreaView>
       ) : null}
 
-      {stage === "CALIBRATING" ? (
-        <ScrollView contentContainerStyle={styles.calibrationContent}>
-          <CalibrationGuidanceCard snapshot={calibrationSnap} />
+      {isFullBleedLaunch ? (
+        <CameraLaunchOverlay
+          title="Visual Stability Test"
+          subtitle="Tocá si se ve borroso y parpadeá para comprobar si aclara."
+          profileLabel={`${activeProfile.code} · ${activeProfile.ageYears} años`}
+          framingStatusLabel={previewFraming?.label ?? "Ubicá tu cara dentro del óvalo"}
+          framingOk={previewFraming?.ok === true}
+          activityLabel={selectedActivity.title}
+          activityIcon={selectedActivity.icon}
+          durationLabel={formatDurationChip(durationSec)}
+          accent="secondary"
+          errorMessage={visionError}
+          nativeSupported={nativeSupported}
+          canStart={Boolean(permissionGranted)}
+          onBack={() => router.back()}
+          onOpenOptions={() => setOptionsSheetOpen(true)}
+          onStart={handleStartCalibration}
+        />
+      ) : null}
 
-          <View style={styles.calibrationActions}>
-            <Button
-              title="Usar calibración estándar"
-              variant="ghost"
-              size="sm"
-              onPress={handleUseDefaultCalibration}
-            />
-            <Button
-              title="Volver"
-              variant="ghost"
-              size="sm"
-              onPress={() => {
-                clearPendingTimers();
-                calibratorRef.current = null;
-                stageRef.current = "SETUP";
-                setStage("SETUP");
-              }}
-            />
-          </View>
-        </ScrollView>
+      <TestOptionsSheet
+        visible={optionsSheetOpen}
+        onClose={() => setOptionsSheetOpen(false)}
+        accent="secondary"
+        activities={STABILITY_SHEET_OPTIONS}
+        selectedActivityId={stimulusId}
+        onSelectActivity={setStimulusId}
+        durationsSec={DURATION_CHOICES_SEC}
+        selectedDurationSec={durationSec}
+        onSelectDuration={setDurationSec}
+      />
+
+      {stage === "CALIBRATING" ? (
+        <SafeAreaView edges={["bottom"]} style={styles.flex}>
+          <ScrollView contentContainerStyle={styles.calibrationContent}>
+            <CalibrationGuidanceCard snapshot={calibrationSnap} />
+
+            <View style={styles.calibrationActions}>
+              <Button
+                title="Usar calibración estándar"
+                variant="ghost"
+                size="sm"
+                onPress={handleUseDefaultCalibration}
+              />
+              <Button
+                title="Volver"
+                variant="ghost"
+                size="sm"
+                onPress={() => {
+                  clearPendingTimers();
+                  calibratorRef.current = null;
+                  stageRef.current = "SETUP";
+                  setStage("SETUP");
+                }}
+              />
+            </View>
+          </ScrollView>
+        </SafeAreaView>
       ) : null}
 
       {stage === "RUNNING" ? (
-        <View style={styles.runningContainer}>
+        <SafeAreaView edges={["top", "bottom"]} style={styles.runningContainer}>
           <View style={styles.runningHeader}>
             <View style={styles.runningTopRow}>
               <View style={[styles.liveDotBadge, { backgroundColor: brand.secondarySoft }]}>
@@ -1041,11 +1000,11 @@ export function StabilityTestScreen() {
               />
             </View>
           </View>
-        </View>
+        </SafeAreaView>
       ) : null}
 
       {stage === "SAVING" ? (
-        <View style={styles.centerContainer}>
+        <SafeAreaView edges={["top", "bottom"]} style={styles.centerContainer}>
           <View
             style={[
               styles.card,
@@ -1059,11 +1018,12 @@ export function StabilityTestScreen() {
               Sincronizando episodios de visión fluctuante y parpadeos en la base local.
             </ThemedText>
           </View>
-        </View>
+        </SafeAreaView>
       ) : null}
 
       {stage === "COMPLETED" && savedSession ? (
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <SafeAreaView edges={["top", "bottom"]} style={styles.flex}>
+          <ScrollView contentContainerStyle={styles.scrollContent}>
           <View
             style={[
               styles.heroSummary,
@@ -1209,8 +1169,9 @@ export function StabilityTestScreen() {
             />
           </View>
         </ScrollView>
+        </SafeAreaView>
       ) : null}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -1370,15 +1331,56 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
+  cameraFullBleedWrapper: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: "#091E64",
+  },
   cameraVisibleWrapper: {
     height: 280,
     marginHorizontal: spacing.mdLg,
-    marginTop: spacing.md,
+    marginTop: 52,
     borderRadius: radius.xl,
     borderCurve: "continuous",
     borderWidth: 2,
     overflow: "hidden",
     position: "relative",
+    backgroundColor: "#091E64",
+  },
+  permissionTopBar: {
+    paddingHorizontal: spacing.mdLg,
+    paddingTop: spacing.sm,
+  },
+  permissionBackBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.full,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  permissionCard: {
+    padding: spacing.xl,
+    borderRadius: radius.xxl,
+    borderCurve: "continuous",
+    alignItems: "center",
+    gap: spacing.md,
+  },
+  permissionIcon: {
+    width: 68,
+    height: 68,
+    borderRadius: radius.xl,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fullWidthBtn: {
+    alignSelf: "stretch",
+  },
+  flex: {
+    flex: 1,
   },
   cameraHeadlessWrapper: {
     position: "absolute",

@@ -78,15 +78,15 @@ function RootNavigator() {
       <Stack.Screen
         name="test/blink-analysis"
         options={{
+          headerShown: false,
           title: "Análisis del Parpadeo",
-          headerBackButtonDisplayMode: "minimal",
         }}
       />
       <Stack.Screen
         name="test/visual-stability"
         options={{
+          headerShown: false,
           title: "Visual Stability Test",
-          headerBackButtonDisplayMode: "minimal",
         }}
       />
       <Stack.Screen

@@ -64,8 +64,12 @@ export function BlinkEyeMark({
   const glintSize = Math.max(3, Math.round(size * 0.08));
   const stroke = Math.max(2, Math.round(size * 0.065));
 
-  const containerBg = tone === "onHero" ? brand.surface : brand.primarySoft;
-  const containerBorder = tone === "onHero" ? brand.primaryHeroTint : brand.primary;
+  const containerBg = tone === "onHero" ? brand.surface : brand.primaryDeep;
+  const containerBorder = tone === "onHero" ? brand.primaryHeroTint : brand.primaryDeep;
+  const eyeBorder = tone === "onHero" ? brand.primary : brand.accentCyan;
+  const eyeBg = tone === "onHero" ? brand.surface : brand.primaryDeep;
+  const irisBg = tone === "onHero" ? brand.primary : brand.accentCyan;
+  const glintBg = tone === "onHero" ? brand.onPrimary : brand.surface;
 
   return (
     <View
@@ -89,8 +93,8 @@ export function BlinkEyeMark({
             height: eyeH,
             borderRadius: eyeH,
             borderWidth: stroke,
-            borderColor: brand.primary,
-            backgroundColor: brand.surface,
+            borderColor: eyeBorder,
+            backgroundColor: eyeBg,
           },
           eyeAnimatedStyle,
         ]}
@@ -102,7 +106,7 @@ export function BlinkEyeMark({
               width: irisSize,
               height: irisSize,
               borderRadius: radius.full,
-              backgroundColor: brand.primary,
+              backgroundColor: irisBg,
             },
           ]}
         >
@@ -111,7 +115,7 @@ export function BlinkEyeMark({
               width: glintSize,
               height: glintSize,
               borderRadius: radius.full,
-              backgroundColor: brand.onPrimary,
+              backgroundColor: glintBg,
               transform: [{ translateX: -glintSize * 0.35 }, { translateY: -glintSize * 0.35 }],
             }}
           />

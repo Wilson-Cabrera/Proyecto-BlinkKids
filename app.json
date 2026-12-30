@@ -18,7 +18,7 @@
     "android": {
       "package": "com.vorticer.blinkkids",
       "adaptiveIcon": {
-        "backgroundColor": "#F5F8FA",
+        "backgroundColor": "#F6F8FC",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -33,11 +33,11 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F5F8FA",
+          "backgroundColor": "#F6F8FC",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76,
           "dark": {
-            "backgroundColor": "#0E1721",
+            "backgroundColor": "#091E64",
             "image": "./assets/images/splash-icon.png"
           }
         }

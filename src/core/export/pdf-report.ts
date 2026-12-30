@@ -305,7 +305,7 @@ export function buildClinicalReportHtml(session: SessionRecord): string {
       margin: 0;
       padding: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      color: #142433;
+      color: #091E64;
       background: #FFFFFF;
       font-size: 12px;
       line-height: 1.45;
@@ -318,7 +318,7 @@ export function buildClinicalReportHtml(session: SessionRecord): string {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      border-bottom: 2px solid #0F9D9A;
+      border-bottom: 2px solid #174FF8;
       padding-bottom: 12px;
       margin-bottom: 14px;
       gap: 16px;
@@ -331,13 +331,13 @@ export function buildClinicalReportHtml(session: SessionRecord): string {
     .brand-title {
       font-size: 20px;
       font-weight: 800;
-      color: #0F9D9A;
+      color: #091E64;
       letter-spacing: -0.3px;
       margin: 0;
     }
     .brand-sub {
       font-size: 11px;
-      color: #4A6074;
+      color: #465685;
       margin: 2px 0 0;
     }
     .header-meta {
@@ -349,8 +349,8 @@ export function buildClinicalReportHtml(session: SessionRecord): string {
       border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
-      background: ${isStability ? "#EAF2FF" : "#E6F7F6"};
-      color: ${isStability ? "#2563EB" : "#0F9D9A"};
+      background: ${isStability ? "#EFE8FF" : "#E6EDFF"};
+      color: ${isStability ? "#682BED" : "#174FF8"};
       margin-bottom: 4px;
     }
     .meta-line {
@@ -455,8 +455,8 @@ export function buildClinicalReportHtml(session: SessionRecord): string {
       color: #4A6074;
       margin-top: 3px;
     }
-    .accent-teal { color: #0F9D9A; }
-    .accent-blue { color: #2563EB; }
+    .accent-teal { color: #174FF8; }
+    .accent-blue { color: #682BED; }
     .accent-green { color: #16A34A; }
     .accent-amber { color: #D97706; }
     .chart-box {
@@ -543,9 +543,9 @@ export function buildClinicalReportHtml(session: SessionRecord): string {
     <header class="header">
       <div class="brand-block">
         <svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 36 36">
-          <rect width="36" height="36" rx="10" fill="#E6F7F6" />
-          <path d="M6 18 C10 11, 26 11, 30 18 C26 25, 10 25, 6 18 Z" fill="none" stroke="#0F9D9A" stroke-width="2.6" stroke-linejoin="round" />
-          <circle cx="18" cy="18" r="4.5" fill="#0F9D9A" />
+          <rect width="36" height="36" rx="10" fill="#091E64" />
+          <path d="M6 18 C10 11, 26 11, 30 18 C26 25, 10 25, 6 18 Z" fill="none" stroke="#23D4FC" stroke-width="2.6" stroke-linejoin="round" />
+          <circle cx="18" cy="18" r="4.5" fill="#23D4FC" />
         </svg>
         <div>
           <h1 class="brand-title">Blink Kids</h1>

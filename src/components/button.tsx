@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, StyleProp, StyleSheet, ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, StyleProp, StyleSheet, View, ViewStyle } from "react-native";
 import Animated, {
   Easing,
   ReduceMotion,
@@ -8,6 +8,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { radius, spacing, useBrandColors } from "@/theme";
+import { AppIcon, type AppIconName } from "./app-icon";
 import { ThemedText } from "./themed-text";
 
 export type ButtonVariant =
@@ -23,14 +24,16 @@ const PRESS_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 const sizes = {
   sm: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, minHeight: 40 },
-  md: { paddingVertical: spacing.smMd, paddingHorizontal: spacing.lg, minHeight: 48 },
+  md: { paddingVertical: spacing.smMd, paddingHorizontal: spacing.lg, minHeight: 50 },
   lg: { paddingVertical: spacing.md, paddingHorizontal: spacing.xl, minHeight: 58 },
 } as const;
 
 export type ButtonProps = {
   title: string;
+  icon?: AppIconName;
   variant?: ButtonVariant;
   size?: ButtonSize;
+  pill?: boolean;
   loading?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -40,8 +43,10 @@ export type ButtonProps = {
 
 export function Button({
   title,
+  icon,
   variant = "primary",
   size = "md",
+  pill = true,
   loading = false,
   disabled = false,
   style,
@@ -115,6 +120,7 @@ export function Button({
             backgroundColor: colorsForVariant.bg,
             borderColor: colorsForVariant.border,
             borderWidth: variant === "ghost" ? 1 : 0,
+            borderRadius: pill ? radius.full : radius.lg,
             ...sizes[size],
           },
           animatedStyle,
@@ -123,9 +129,12 @@ export function Button({
         {loading ? (
           <ActivityIndicator color={colorsForVariant.fg} />
         ) : (
-          <ThemedText variant="headline" style={{ color: colorsForVariant.fg }}>
-            {title}
-          </ThemedText>
+          <View style={styles.contentRow}>
+            {icon ? <AppIcon name={icon} size={18} color={colorsForVariant.fg} /> : null}
+            <ThemedText variant="headline" style={{ color: colorsForVariant.fg }}>
+              {title}
+            </ThemedText>
+          </View>
         )}
       </Animated.View>
     </Pressable>
@@ -134,9 +143,14 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: radius.lg,
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
+  },
+  contentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
   },
 });
