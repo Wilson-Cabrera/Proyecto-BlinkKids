@@ -28,14 +28,14 @@ export interface ProfileVisualContextValue {
 interface ProfileVisualContextFieldsProps {
   value: ProfileVisualContextValue;
   onChange: (next: ProfileVisualContextValue) => void;
-  /** Optional card wrapper styling (used inside onboarding's grouped card). */
-  embedded?: boolean;
+  /** Compact borderless tonal mode for airy open-canvas layouts (e.g. Onboarding Step 4). */
+  openLayout?: boolean;
 }
 
 export function ProfileVisualContextFields({
   value,
   onChange,
-  embedded = false,
+  openLayout = false,
 }: ProfileVisualContextFieldsProps) {
   const brand = useBrandColors();
 
@@ -54,20 +54,17 @@ export function ProfileVisualContextFields({
     onChange({ ...value, eyeSymptoms: [] });
   };
 
-  const divider = <View style={[styles.divider, { backgroundColor: brand.border }]} />;
+  const divider = openLayout ? null : (
+    <View style={[styles.divider, { backgroundColor: brand.border }]} />
+  );
 
   return (
-    <View style={[styles.container, embedded && styles.embeddedContainer]}>
+    <View style={[styles.container, openLayout && styles.openContainer]}>
       {/* 1. Corrección visual */}
       <View style={styles.field}>
-        <View style={styles.labelBlock}>
-          <ThemedText variant="subhead" style={{ color: brand.textPrimary, fontWeight: "600" }}>
-            ¿Usa anteojos o lentes de contacto?
-          </ThemedText>
-          <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-            Ayuda a ajustar la detección y a interpretar mejor cada prueba.
-          </ThemedText>
-        </View>
+        <ThemedText variant="subhead" style={{ color: brand.textPrimary, fontWeight: "600" }}>
+          ¿Usa anteojos o lentes?
+        </ThemedText>
         <View style={styles.chipsWrap}>
           {VISION_CORRECTION_OPTIONS.map((option) => {
             const selected = value.visionCorrection === option.value;
@@ -90,21 +87,16 @@ export function ProfileVisualContextFields({
 
       {/* 2. Horas de pantalla por día */}
       <View style={styles.field}>
-        <View style={styles.labelBlock}>
-          <ThemedText variant="subhead" style={{ color: brand.textPrimary, fontWeight: "600" }}>
-            Horas de pantalla por día (aprox.)
-          </ThemedText>
-          <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-            Sumando celular, tablet, computadora, tele o consola.
-          </ThemedText>
-        </View>
+        <ThemedText variant="subhead" style={{ color: brand.textPrimary, fontWeight: "600" }}>
+          Pantallas por día (aprox.)
+        </ThemedText>
         <View style={styles.chipsWrap}>
           {DAILY_SCREEN_HOURS_OPTIONS.map((option) => {
             const selected = value.dailyScreenHours === option.value;
             return (
               <SelectableChip
                 key={option.value}
-                label={option.label}
+                label={option.shortLabel ? option.shortLabel.replace("/día", "") : option.label}
                 selected={selected}
                 onPress={() => {
                   Haptics.selectionAsync().catch(() => {});
@@ -151,14 +143,9 @@ export function ProfileVisualContextFields({
 
       {/* 4. Molestias habituales (selección múltiple) */}
       <View style={styles.field}>
-        <View style={styles.labelBlock}>
-          <ThemedText variant="subhead" style={{ color: brand.textPrimary, fontWeight: "600" }}>
-            ¿Suele notar molestias frente a pantallas?
-          </ThemedText>
-          <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-            Podés marcar una o varias opciones.
-          </ThemedText>
-        </View>
+        <ThemedText variant="subhead" style={{ color: brand.textPrimary, fontWeight: "600" }}>
+          ¿Nota molestias frente a pantallas?
+        </ThemedText>
         <View style={styles.chipsWrap}>
           <SelectableChip
             label="Ninguna"
@@ -183,14 +170,9 @@ export function ProfileVisualContextFields({
 
       {/* 5. Gotas / tratamiento ocular */}
       <View style={styles.field}>
-        <View style={styles.labelBlock}>
-          <ThemedText variant="subhead" style={{ color: brand.textPrimary, fontWeight: "600" }}>
-            ¿Usa gotas o lágrimas artificiales?
-          </ThemedText>
-          <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-            Dato útil para el informe que compartís con tu oftalmólogo.
-          </ThemedText>
-        </View>
+        <ThemedText variant="subhead" style={{ color: brand.textPrimary, fontWeight: "600" }}>
+          ¿Usa gotas o lágrimas artificiales?
+        </ThemedText>
         <View style={styles.chipsWrap}>
           {EYE_DROPS_OPTIONS.map((option) => {
             const selected = value.eyeDropsUsage === option.value;
@@ -233,9 +215,9 @@ function SelectableChip({
       style={({ pressed }) => [
         styles.chip,
         {
-          backgroundColor: selected ? brand.primary : brand.canvas,
-          borderColor: selected ? brand.primary : brand.border,
-          opacity: pressed ? 0.78 : 1,
+          backgroundColor: selected ? brand.primary : brand.surfaceMuted,
+          transform: [{ scale: pressed ? 0.96 : 1 }],
+          opacity: pressed ? 0.85 : 1,
         },
       ]}
     >
@@ -243,7 +225,7 @@ function SelectableChip({
         variant="subhead"
         style={{
           color: selected ? brand.onPrimary : brand.textPrimary,
-          fontWeight: selected ? "600" : "400",
+          fontWeight: selected ? "600" : "500",
         }}
       >
         {label}
@@ -256,14 +238,11 @@ const styles = StyleSheet.create({
   container: {
     gap: spacing.md,
   },
-  embeddedContainer: {
-    gap: spacing.md,
+  openContainer: {
+    gap: spacing.mdLg,
   },
   field: {
     gap: spacing.sm,
-  },
-  labelBlock: {
-    gap: 2,
   },
   chipsWrap: {
     flexDirection: "row",
@@ -271,11 +250,10 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   chip: {
-    paddingVertical: spacing.sm,
+    paddingVertical: 10,
     paddingHorizontal: spacing.md,
     borderRadius: radius.full,
-    borderWidth: 1,
-    minHeight: 40,
+    minHeight: 42,
     justifyContent: "center",
   },
   divider: {

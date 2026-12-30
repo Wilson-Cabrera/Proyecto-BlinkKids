@@ -1,5 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Keyboard,
@@ -20,16 +21,17 @@ import Animated, {
   FadeOut,
   FadeOutLeft,
   FadeOutRight,
+  interpolateColor,
   ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withSequence,
   withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { AppIcon, type AppIconName } from "@/components/app-icon";
-import { BlinkEyeMark } from "@/components/brand-logo";
+import { AppIcon } from "@/components/app-icon";
 import { Button } from "@/components/button";
 import { CompletionBadge } from "@/components/completion-badge";
 import {
@@ -44,6 +46,8 @@ import {
 } from "@/core/profile-context";
 import { useDatabase } from "@/db";
 import { radius, shadows, spacing, type, useBrandColors } from "@/theme";
+import { InteractiveBlinkDemo } from "./interactive-blink-demo";
+import { OrganicEyeHero } from "./organic-eye-hero";
 
 const MIN_AGE = 8;
 const MAX_AGE = 17;
@@ -77,13 +81,49 @@ export function OnboardingScreen() {
   const [saving, setSaving] = useState(false);
 
   const trimmedCode = code.trim();
+  const isHeroStep = step === 0;
+
+  // Connected UI-thread canvas transition: Deep Navy (#091E64) on Step 1 -> calm canvas on Steps 2-4
+  const heroPhase = useSharedValue(1);
+  const ageNumberScale = useSharedValue(1);
+
+  useEffect(() => {
+    heroPhase.set(
+      withTiming(isHeroStep ? 1 : 0, {
+        duration: reducedMotion ? 150 : 340,
+        easing: EASE_OUT,
+        reduceMotion: ReduceMotion.System,
+      }),
+    );
+  }, [heroPhase, isHeroStep, reducedMotion]);
+
+  const canvasAnimatedStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(
+      heroPhase.get(),
+      [0, 1],
+      [brand.canvas, brand.primaryDeep],
+    ),
+  }));
+
+  const ageNumberStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: ageNumberScale.get() }],
+  }));
+
+  const triggerAgePulse = useCallback(() => {
+    if (reducedMotion) return;
+    ageNumberScale.set(
+      withSequence(
+        withTiming(1.12, { duration: 90, easing: EASE_OUT }),
+        withTiming(1, { duration: 140, easing: EASE_OUT }),
+      ),
+    );
+  }, [ageNumberScale, reducedMotion]);
 
   const goToStep = useCallback(
     (nextStep: number) => {
       const clamped = Math.max(0, Math.min(totalSteps - 1, nextStep));
       if (clamped === step) return;
 
-      // Require a valid short name before advancing from basic profile step to visual context step
       if (!activeProfile && step === 2 && clamped > 2 && trimmedCode.length < 2) {
         setError("Escribí un nombre o apodo de al menos 2 caracteres (ej. Sofía o Mateo).");
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
@@ -159,7 +199,7 @@ export function OnboardingScreen() {
   const swipeGesture = useMemo(
     () =>
       Gesture.Pan()
-        .activeOffsetX([-24, 24])
+        .activeOffsetX([-26, 26])
         .failOffsetY([-18, 18])
         .onEnd((event) => {
           "worklet";
@@ -186,343 +226,165 @@ export function OnboardingScreen() {
       ? FadeOutLeft.duration(170).easing(EASE_OUT)
       : FadeOutRight.duration(170).easing(EASE_OUT);
 
-  const previewInitials = trimmedCode.length >= 2 ? trimmedCode.slice(0, 2).toUpperCase() : "BK";
-  const previewSubtitleParts = [
-    `${ageYears} años`,
-    formatVisionCorrection(visualContext.visionCorrection, false, true),
-    formatDailyScreenHours(visualContext.dailyScreenHours, true),
-  ].filter(Boolean);
+  const previewInitial = trimmedCode.length >= 1 ? trimmedCode.charAt(0).toUpperCase() : "B";
+  const displayName = trimmedCode || "Sofía";
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: brand.canvas }]}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        {/* Top brand bar + animated step progress */}
-        <View style={styles.headerChrome}>
-          <View style={styles.topRow}>
-            <View style={styles.stepLabelGroup}>
-              <BlinkEyeMark size={26} />
-              <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
-                Paso {step + 1} de {totalSteps}
-              </ThemedText>
+    <Animated.View style={[styles.root, canvasAnimatedStyle]}>
+      <StatusBar style={isHeroStep ? "light" : "auto"} />
+      <SafeAreaView style={styles.flex}>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          {/* Minimal 4-segment progress bar + subtle Omitir */}
+          <View style={styles.topHeader}>
+            <View style={styles.progressRow} accessibilityRole="progressbar">
+              {Array.from({ length: totalSteps }).map((_, idx) => (
+                <ProgressSegment
+                  key={idx}
+                  filled={idx <= step}
+                  heroDark={isHeroStep}
+                  label={`Ir al paso ${idx + 1}`}
+                  onPress={() => goToStep(idx)}
+                />
+              ))}
             </View>
 
-            {step < totalSteps - 1 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Omitir bienvenida"
-                onPress={handleFinishWithoutNewProfile}
-                hitSlop={12}
-                style={({ pressed }) => [styles.skipBtn, { opacity: pressed ? 0.55 : 1 }]}
-                testID="onboarding-skip"
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Omitir bienvenida"
+              onPress={handleFinishWithoutNewProfile}
+              hitSlop={12}
+              style={({ pressed }) => [styles.skipBtn, { opacity: pressed ? 0.55 : 1 }]}
+              testID="onboarding-skip"
+            >
+              <ThemedText
+                variant="subhead"
+                style={{
+                  color: isHeroStep ? brand.onPrimaryHeroSubtle : brand.textSecondary,
+                  fontWeight: "600",
+                }}
               >
-                <ThemedText
-                  variant="subhead"
-                  style={{ color: brand.textSecondary, fontWeight: "600" }}
-                >
-                  Omitir
-                </ThemedText>
-              </Pressable>
-            ) : (
-              <View style={styles.skipSpacer} />
-            )}
+                Omitir
+              </ThemedText>
+            </Pressable>
           </View>
 
-          <View style={styles.progressRow} accessibilityRole="progressbar">
-            {Array.from({ length: totalSteps }).map((_, idx) => (
-              <ProgressSegment
-                key={idx}
-                filled={idx <= step}
-                label={`Ir al paso ${idx + 1}`}
-                onPress={() => goToStep(idx)}
-              />
-            ))}
-          </View>
-        </View>
-
-        <GestureDetector gesture={swipeGesture}>
-          <ScrollView
-            ref={scrollRef}
-            contentContainerStyle={styles.scrollContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {step === 0 ? (
-              <Animated.View
-                key="step-0"
-                entering={enteringAnim}
-                exiting={exitingAnim}
-                style={styles.stepBody}
-              >
-                {/* Signature Deep Teal Optical Hero matching Home identity */}
-                <View
-                  style={[
-                    styles.heroCard,
-                    {
-                      backgroundColor: brand.primaryHero,
-                      boxShadow: shadows.raised,
-                    },
-                  ]}
+          <GestureDetector gesture={swipeGesture}>
+            <ScrollView
+              ref={scrollRef}
+              contentContainerStyle={[
+                styles.scrollContent,
+                step === 3 && styles.scrollContentTopAligned,
+              ]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {/* STEP 1 — Full-canvas Deep Navy organic eye scene */}
+              {step === 0 ? (
+                <Animated.View
+                  key="step-0"
+                  entering={enteringAnim}
+                  exiting={exitingAnim}
+                  style={styles.heroStep}
                 >
-                  <View pointerEvents="none" style={styles.heroRingsBackdrop}>
-                    <View
-                      style={[styles.heroRingOuter, { borderColor: brand.primaryHeroTint }]}
-                    />
-                    <View
-                      style={[styles.heroRingInner, { borderColor: brand.primaryHeroTint }]}
-                    />
-                  </View>
-
-                  <View
-                    style={[
-                      styles.heroMarkHalo,
-                      {
-                        backgroundColor: brand.primaryHeroTint,
-                        borderColor: brand.primaryHeroTint,
-                      },
-                    ]}
-                  >
-                    <BlinkEyeMark size={74} animated tone="onHero" />
-                  </View>
-
-                  <View style={[styles.heroBadge, { backgroundColor: brand.primaryHeroTint }]}>
-                    <ThemedText variant="eyebrow" style={{ color: brand.onPrimaryHero }}>
-                      Blink Kids · En casa · 8 a 17 años
-                    </ThemedText>
+                  <View style={styles.eyeStage}>
+                    <OrganicEyeHero />
                   </View>
 
                   <View style={styles.heroCopy}>
                     <ThemedText
                       variant="largeTitle"
-                      style={{ color: brand.onPrimaryHero, textAlign: "center" }}
+                      style={{ color: brand.onPrimaryHero }}
                     >
-                      Cuidá su vista frente a las pantallas
+                      Cuidemos su vista frente a las pantallas
                     </ThemedText>
                     <ThemedText
-                      variant="subhead"
-                      style={{ color: brand.onPrimaryHeroSubtle, textAlign: "center" }}
+                      variant="body"
+                      style={{ color: brand.onPrimaryHeroSubtle }}
                     >
-                      Evaluaciones breves y cómodas para conocer cómo parpadea y qué tan estable se
-                      mantiene su visión en el día a día.
+                      Pruebas de 2 minutos en casa para conocer cómo parpadea.
                     </ThemedText>
                   </View>
-                </View>
+                </Animated.View>
+              ) : null}
 
-                {/* Grouped preview of the 2 core evaluations */}
-                <View style={styles.sectionBlock}>
-                  <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
-                    Qué van a poder evaluar
-                  </ThemedText>
-
-                  <View
-                    style={[
-                      styles.groupedList,
-                      {
-                        backgroundColor: brand.surface,
-                        borderColor: brand.border,
-                        boxShadow: shadows.card,
-                      },
-                    ]}
-                  >
-                    <GroupedFeatureRow
-                      icon="eye"
-                      tint={brand.primary}
-                      tintBg={brand.primarySoft}
-                      title="Análisis del Parpadeo"
-                      subtitle="Ritmo, duración y parpadeos completos con la cámara frontal."
-                      badge="2 min"
-                    />
-                    <View style={[styles.hairline, { backgroundColor: brand.border }]} />
-                    <GroupedFeatureRow
-                      icon="target"
-                      tint={brand.secondary}
-                      tintBg={brand.secondarySoft}
-                      title="Visual Stability Test"
-                      subtitle="Medí visión borrosa y recuperación al parpadear en vivo."
-                      badge="2 min"
-                    />
-                  </View>
-                </View>
-
-                <View style={styles.inlineFootnote}>
-                  <AppIcon name="check" size={14} color={brand.primary} />
-                  <ThemedText variant="caption" style={{ color: brand.textSecondary, flex: 1 }}>
-                    Pensado para usar en casa junto a un adulto y llevar el informe PDF al
-                    oftalmólogo.
-                  </ThemedText>
-                </View>
-              </Animated.View>
-            ) : null}
-
-            {step === 1 ? (
-              <Animated.View
-                key="step-1"
-                entering={enteringAnim}
-                exiting={exitingAnim}
-                style={styles.stepBody}
-              >
-                {/* Privacy Hero Stage */}
-                <View
-                  style={[
-                    styles.privacyStage,
-                    {
-                      backgroundColor: brand.surface,
-                      borderColor: brand.border,
-                      boxShadow: shadows.card,
-                    },
-                  ]}
+              {/* STEP 2 — Interactive blur-to-clear blink demo + calm privacy line */}
+              {step === 1 ? (
+                <Animated.View
+                  key="step-1"
+                  entering={enteringAnim}
+                  exiting={exitingAnim}
+                  style={styles.demoStep}
                 >
-                  <View pointerEvents="none" style={styles.privacyRingsBackdrop}>
-                    <View
-                      style={[styles.privacyRingOuter, { borderColor: brand.primarySoft }]}
-                    />
-                    <View
-                      style={[styles.privacyRingInner, { borderColor: brand.primarySoft }]}
-                    />
-                  </View>
+                  <InteractiveBlinkDemo />
 
-                  <View
-                    style={[
-                      styles.shieldEmblemOuter,
-                      { backgroundColor: brand.primarySoft, borderColor: brand.primary },
-                    ]}
-                  >
-                    <AppIcon name="shield" size={38} color={brand.primary} />
-                  </View>
-
-                  <View style={[styles.trustPill, { backgroundColor: brand.successSoft }]}>
-                    <View style={[styles.trustDot, { backgroundColor: brand.success }]} />
-                    <ThemedText variant="eyebrow" style={{ color: brand.success }}>
-                      Sin cuentas · Cero grabación · 100% local
+                  <View style={styles.demoCopy}>
+                    <ThemedText variant="largeTitle" style={{ color: brand.textPrimary }}>
+                      Simple, rápido y guiado
                     </ThemedText>
-                  </View>
-
-                  <View style={styles.privacyCopy}>
-                    <ThemedText
-                      variant="largeTitle"
-                      style={{ color: brand.textPrimary, textAlign: "center" }}
-                    >
-                      Simple, guiado y privado
-                    </ThemedText>
-                    <ThemedText
-                      variant="subhead"
-                      style={{ color: brand.textSecondary, textAlign: "center" }}
-                    >
-                      No necesitás crear una cuenta ni subir datos a internet. La cámara solo mide
-                      el cierre de los párpados en tiempo real y descarta cada imagen al instante.
-                    </ThemedText>
-                  </View>
-                </View>
-
-                {/* 3-step visual walkthrough of a home session */}
-                <View style={styles.sectionBlock}>
-                  <ThemedText variant="eyebrow" style={{ color: brand.textSecondary }}>
-                    Cómo funciona en casa
-                  </ThemedText>
-
-                  <View
-                    style={[
-                      styles.groupedList,
-                      {
-                        backgroundColor: brand.surface,
-                        borderColor: brand.border,
-                        boxShadow: shadows.card,
-                      },
-                    ]}
-                  >
-                    <NumberedStepRow
-                      number="1"
-                      tint={brand.primary}
-                      tintBg={brand.primarySoft}
-                      title="Ubicá el rostro en 10 segundos"
-                      subtitle="Una guía rápida verifica la luz y calibra los párpados antes de empezar."
-                    />
-                    <View style={[styles.hairline, { backgroundColor: brand.border }]} />
-                    <NumberedStepRow
-                      number="2"
-                      tint={brand.secondary}
-                      tintBg={brand.secondarySoft}
-                      title="Hacé la actividad durante 2 minutos"
-                      subtitle="El chico mira un estímulo cómodo y natural mientras la app analiza en silencio."
-                    />
-                    <View style={[styles.hairline, { backgroundColor: brand.border }]} />
-                    <NumberedStepRow
-                      number="3"
-                      tint={brand.success}
-                      tintBg={brand.successSoft}
-                      title="Revisá el resultado y compartilo"
-                      subtitle="Todo queda en este teléfono; si querés, generás un PDF listo para el oftalmólogo."
-                    />
-                  </View>
-                </View>
-              </Animated.View>
-            ) : null}
-
-            {step === 2 ? (
-              <Animated.View
-                key="step-2"
-                entering={enteringAnim}
-                exiting={exitingAnim}
-                style={styles.stepBody}
-              >
-                {activeProfile ? (
-                  <View
-                    style={[
-                      styles.readyCard,
-                      {
-                        backgroundColor: brand.surface,
-                        borderColor: brand.border,
-                        boxShadow: shadows.raised,
-                      },
-                    ]}
-                  >
-                    <CompletionBadge accent={brand.success} accentSoft={brand.successSoft} />
-
-                    <View style={styles.privacyCopy}>
-                      <ThemedText variant="eyebrow" style={{ color: brand.success }}>
-                        Perfil activo listo
-                      </ThemedText>
-                      <ThemedText
-                        variant="largeTitle"
-                        style={{ color: brand.textPrimary, textAlign: "center" }}
-                      >
-                        ¡Todo listo, {activeProfile.code}!
-                      </ThemedText>
-                      <ThemedText
-                        variant="subhead"
-                        style={{ color: brand.textSecondary, textAlign: "center" }}
-                      >
-                        Ya tenés un perfil configurado en este teléfono. Podés editar sus datos o
-                        sumar otros perfiles cuando quieras desde Inicio o Ajustes.
+                    <View style={styles.privacyInlineRow}>
+                      <AppIcon name="shield" size={16} color={brand.textSecondary} />
+                      <ThemedText variant="subhead" style={{ color: brand.textSecondary, flex: 1 }}>
+                        Sin cuentas · Nunca grabamos video ni fotos
                       </ThemedText>
                     </View>
+                  </View>
+                </Animated.View>
+              ) : null}
 
+              {/* STEP 3 — Conversational first profile OR active profile ready */}
+              {step === 2 ? (
+                <Animated.View
+                  key="step-2"
+                  entering={enteringAnim}
+                  exiting={exitingAnim}
+                  style={styles.profileStep}
+                >
+                  {activeProfile ? (
                     <View
                       style={[
-                        styles.livePreviewStrip,
-                        { backgroundColor: brand.surfaceMuted, borderColor: brand.border },
+                        styles.readyCard,
+                        { backgroundColor: brand.surface, boxShadow: shadows.card },
                       ]}
                     >
-                      <View style={[styles.previewAvatar, { backgroundColor: brand.primary }]}>
+                      <CompletionBadge accent={brand.primary} accentSoft={brand.primarySoft} />
+                      <View style={styles.readyCopy}>
+                        <ThemedText
+                          variant="largeTitle"
+                          style={{ color: brand.textPrimary, textAlign: "center" }}
+                        >
+                          ¡Todo listo, {activeProfile.code}!
+                        </ThemedText>
                         <ThemedText
                           variant="subhead"
-                          style={{ color: brand.onPrimary, fontWeight: "700" }}
+                          style={{ color: brand.textSecondary, textAlign: "center" }}
                         >
-                          {activeProfile.code.slice(0, 2).toUpperCase()}
+                          Tu perfil ya está guardado en este teléfono. Podés sumar otros perfiles o
+                          editar hábitos cuando quieras.
                         </ThemedText>
                       </View>
-                      <View style={styles.previewInfo}>
+                      <View
+                        style={[
+                          styles.liveAvatarPill,
+                          { backgroundColor: brand.surfaceMuted },
+                        ]}
+                      >
+                        <View style={[styles.avatarCircle, { backgroundColor: brand.primary }]}>
+                          <ThemedText
+                            variant="headline"
+                            style={{ color: brand.onPrimary, fontWeight: "700" }}
+                          >
+                            {activeProfile.code.charAt(0).toUpperCase()}
+                          </ThemedText>
+                        </View>
                         <ThemedText
-                          variant="headline"
-                          style={{ color: brand.textPrimary }}
-                          numberOfLines={1}
+                          variant="subhead"
+                          style={{ color: brand.textPrimary, fontWeight: "600" }}
                         >
-                          {activeProfile.code}
-                        </ThemedText>
-                        <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
                           {[
+                            activeProfile.code,
                             `${activeProfile.ageYears} años`,
                             formatVisionCorrection(
                               activeProfile.visionCorrection,
@@ -536,267 +398,190 @@ export function OnboardingScreen() {
                         </ThemedText>
                       </View>
                     </View>
-                  </View>
-                ) : (
-                  <>
-                    <View style={styles.textBlock}>
-                      <ThemedText variant="eyebrow" style={{ color: brand.primary }}>
-                        Primer perfil
-                      </ThemedText>
-                      <ThemedText variant="largeTitle" style={{ color: brand.textPrimary }}>
-                        ¿Quién va a usar Blink Kids?
-                      </ThemedText>
-                      <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
-                        Creá un perfil en este teléfono para guardar sus mediciones. Después podés
-                        sumar más perfiles si lo usan hermanos.
-                      </ThemedText>
-                    </View>
-
-                    {/* Live interactive preview strip */}
-                    <View
-                      style={[
-                        styles.livePreviewStrip,
-                        { backgroundColor: brand.surfaceMuted, borderColor: brand.border },
-                      ]}
-                    >
-                      <View style={[styles.previewAvatar, { backgroundColor: brand.primary }]}>
-                        <ThemedText
-                          variant="subhead"
-                          style={{ color: brand.onPrimary, fontWeight: "700" }}
-                        >
-                          {previewInitials}
-                        </ThemedText>
-                      </View>
-                      <View style={styles.previewInfo}>
-                        <ThemedText
-                          variant="headline"
-                          style={{
-                            color: trimmedCode ? brand.textPrimary : brand.textSecondary,
-                          }}
-                          numberOfLines={1}
-                        >
-                          {trimmedCode || "Nombre o apodo"}
-                        </ThemedText>
-                        <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                          {ageYears} años · {ageYears <= 12 ? "Grupo 8–12 años" : "Grupo 13–17 años"}
-                        </ThemedText>
-                      </View>
-                      <View style={[styles.localPill, { backgroundColor: brand.surface }]}>
-                        <ThemedText
-                          variant="caption"
-                          style={{ color: brand.primary, fontWeight: "700" }}
-                        >
-                          Solo local
-                        </ThemedText>
-                      </View>
-                    </View>
-
-                    {/* Basic profile card */}
-                    <View
-                      style={[
-                        styles.formCard,
-                        {
-                          backgroundColor: brand.surface,
-                          borderColor: brand.border,
-                          boxShadow: shadows.card,
-                        },
-                      ]}
-                    >
-                      <View style={styles.field}>
-                        <ThemedText
-                          variant="subhead"
-                          style={{ color: brand.textPrimary, fontWeight: "600" }}
-                        >
-                          Nombre o apodo
-                        </ThemedText>
-                        <TextInput
-                          value={code}
-                          onChangeText={(text) => {
-                            setCode(text);
-                            if (error) setError(null);
-                          }}
-                          onFocus={() => setCodeFocused(true)}
-                          onBlur={() => setCodeFocused(false)}
-                          placeholder="Ej. Sofía o Mateo"
-                          placeholderTextColor={brand.textSecondary}
-                          autoCapitalize="words"
-                          autoCorrect={false}
-                          maxLength={40}
-                          clearButtonMode="while-editing"
-                          returnKeyType="done"
+                  ) : (
+                    <>
+                      {/* Live avatar pill connecting the profile identity */}
+                      <View style={styles.profileHeader}>
+                        <View
                           style={[
-                            type.body,
-                            styles.input,
-                            {
-                              backgroundColor: brand.canvas,
-                              borderColor: error
-                                ? brand.danger
-                                : codeFocused
-                                  ? brand.primary
-                                  : brand.border,
-                              color: brand.textPrimary,
-                            },
+                            styles.liveAvatarPill,
+                            { backgroundColor: brand.surfaceMuted },
                           ]}
-                          testID="onboarding-profile-code"
-                        />
-                        <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                          No hace falta apellido; se guarda únicamente en este dispositivo.
+                        >
+                          <View style={[styles.avatarCircle, { backgroundColor: brand.primary }]}>
+                            <ThemedText
+                              variant="headline"
+                              style={{ color: brand.onPrimary, fontWeight: "700" }}
+                            >
+                              {previewInitial}
+                            </ThemedText>
+                          </View>
+                          <ThemedText
+                            variant="subhead"
+                            style={[
+                              styles.tabularText,
+                              { color: brand.textPrimary, fontWeight: "600" },
+                            ]}
+                          >
+                            {trimmedCode || "Tu perfil"} · {ageYears} años
+                          </ThemedText>
+                        </View>
+
+                        <ThemedText variant="largeTitle" style={{ color: brand.textPrimary }}>
+                          ¿Quién va a usar Blink Kids?
+                        </ThemedText>
+                        <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
+                          Solo un nombre o apodo. Queda guardado en este teléfono.
                         </ThemedText>
                       </View>
 
-                      <View style={[styles.formDivider, { backgroundColor: brand.border }]} />
-
-                      <View style={styles.field}>
-                        <View style={styles.fieldLabelRow}>
+                      <View style={styles.fieldsStack}>
+                        <View style={styles.field}>
                           <ThemedText
                             variant="subhead"
                             style={{ color: brand.textPrimary, fontWeight: "600" }}
                           >
-                            Edad
+                            Nombre o apodo
                           </ThemedText>
-                          <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                            De {MIN_AGE} a {MAX_AGE} años
-                          </ThemedText>
-                        </View>
-
-                        <View style={styles.ageRow}>
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Reducir edad"
-                            accessibilityState={{ disabled: ageYears <= MIN_AGE }}
-                            disabled={ageYears <= MIN_AGE}
-                            onPress={() => {
-                              Haptics.selectionAsync().catch(() => {});
-                              setAgeYears((prev) => Math.max(MIN_AGE, prev - 1));
+                          <TextInput
+                            value={code}
+                            onChangeText={(text) => {
+                              setCode(text);
+                              if (error) setError(null);
                             }}
-                            style={({ pressed }) => [
-                              styles.stepperBtn,
+                            onFocus={() => setCodeFocused(true)}
+                            onBlur={() => setCodeFocused(false)}
+                            placeholder="Ej. Sofía"
+                            placeholderTextColor={brand.textSecondary}
+                            autoCapitalize="words"
+                            autoCorrect={false}
+                            maxLength={40}
+                            clearButtonMode="while-editing"
+                            returnKeyType="done"
+                            style={[
+                              type.body,
+                              styles.softInput,
                               {
-                                backgroundColor: brand.canvas,
-                                borderColor: brand.border,
-                                opacity: ageYears <= MIN_AGE ? 0.4 : pressed ? 0.72 : 1,
+                                backgroundColor: brand.surface,
+                                borderColor: error
+                                  ? brand.danger
+                                  : codeFocused
+                                    ? brand.primary
+                                    : "transparent",
+                                color: brand.textPrimary,
+                                boxShadow: shadows.card,
                               },
                             ]}
-                          >
-                            <ThemedText variant="title" style={{ color: brand.textPrimary }}>
-                              −
-                            </ThemedText>
-                          </Pressable>
+                            testID="onboarding-profile-code"
+                          />
+                        </View>
 
+                        <View style={styles.field}>
+                          <ThemedText
+                            variant="subhead"
+                            style={{ color: brand.textPrimary, fontWeight: "600" }}
+                          >
+                            Edad (8 a 17 años)
+                          </ThemedText>
                           <View
                             style={[
-                              styles.ageReadout,
-                              { backgroundColor: brand.primarySoft, borderColor: brand.border },
+                              styles.ageStepperPill,
+                              { backgroundColor: brand.surface, boxShadow: shadows.card },
                             ]}
                           >
-                            <ThemedText
-                              variant="title"
-                              style={[styles.tabularText, { color: brand.primary }]}
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Reducir edad"
+                              accessibilityState={{ disabled: ageYears <= MIN_AGE }}
+                              disabled={ageYears <= MIN_AGE}
+                              onPress={() => {
+                                Haptics.selectionAsync().catch(() => {});
+                                triggerAgePulse();
+                                setAgeYears((prev) => Math.max(MIN_AGE, prev - 1));
+                              }}
+                              style={({ pressed }) => [
+                                styles.roundStepperBtn,
+                                {
+                                  backgroundColor: brand.surfaceMuted,
+                                  opacity: ageYears <= MIN_AGE ? 0.35 : pressed ? 0.72 : 1,
+                                  transform: [{ scale: pressed ? 0.94 : 1 }],
+                                },
+                              ]}
                             >
-                              {ageYears} años
+                              <ThemedText variant="title" style={{ color: brand.textPrimary }}>
+                                −
+                              </ThemedText>
+                            </Pressable>
+
+                            <Animated.View style={ageNumberStyle}>
+                              <ThemedText
+                                variant="title"
+                                style={[styles.tabularText, { color: brand.textPrimary }]}
+                              >
+                                {ageYears} años
+                              </ThemedText>
+                            </Animated.View>
+
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Aumentar edad"
+                              accessibilityState={{ disabled: ageYears >= MAX_AGE }}
+                              disabled={ageYears >= MAX_AGE}
+                              onPress={() => {
+                                Haptics.selectionAsync().catch(() => {});
+                                triggerAgePulse();
+                                setAgeYears((prev) => Math.min(MAX_AGE, prev + 1));
+                              }}
+                              style={({ pressed }) => [
+                                styles.roundStepperBtn,
+                                {
+                                  backgroundColor: brand.surfaceMuted,
+                                  opacity: ageYears >= MAX_AGE ? 0.35 : pressed ? 0.72 : 1,
+                                  transform: [{ scale: pressed ? 0.94 : 1 }],
+                                },
+                              ]}
+                            >
+                              <ThemedText variant="title" style={{ color: brand.textPrimary }}>
+                                +
+                              </ThemedText>
+                            </Pressable>
+                          </View>
+                        </View>
+
+                        {error ? (
+                          <View style={[styles.errorBox, { backgroundColor: brand.dangerSoft }]}>
+                            <ThemedText variant="caption" style={{ color: brand.danger }}>
+                              {error}
                             </ThemedText>
                           </View>
-
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Aumentar edad"
-                            accessibilityState={{ disabled: ageYears >= MAX_AGE }}
-                            disabled={ageYears >= MAX_AGE}
-                            onPress={() => {
-                              Haptics.selectionAsync().catch(() => {});
-                              setAgeYears((prev) => Math.min(MAX_AGE, prev + 1));
-                            }}
-                            style={({ pressed }) => [
-                              styles.stepperBtn,
-                              {
-                                backgroundColor: brand.canvas,
-                                borderColor: brand.border,
-                                opacity: ageYears >= MAX_AGE ? 0.4 : pressed ? 0.72 : 1,
-                              },
-                            ]}
-                          >
-                            <ThemedText variant="title" style={{ color: brand.textPrimary }}>
-                              +
-                            </ThemedText>
-                          </Pressable>
-                        </View>
+                        ) : null}
                       </View>
+                    </>
+                  )}
+                </Animated.View>
+              ) : null}
 
-                      {error ? (
-                        <View style={[styles.errorBox, { backgroundColor: brand.dangerSoft }]}>
-                          <ThemedText variant="caption" style={{ color: brand.danger }}>
-                            {error}
-                          </ThemedText>
-                        </View>
-                      ) : null}
-                    </View>
-                  </>
-                )}
-              </Animated.View>
-            ) : null}
-
-            {!activeProfile && step === 3 ? (
-              <Animated.View
-                key="step-3"
-                entering={enteringAnim}
-                exiting={exitingAnim}
-                style={styles.stepBody}
-              >
-                <View style={styles.textBlock}>
-                  <ThemedText variant="eyebrow" style={{ color: brand.primary }}>
-                    Último paso · Hábitos visuales
-                  </ThemedText>
-                  <ThemedText variant="largeTitle" style={{ color: brand.textPrimary }}>
-                    Contanos un poco sobre {trimmedCode || "su vista"}
-                  </ThemedText>
-                  <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
-                    Son preguntas de un toque que ayudan a interpretar mejor los resultados y
-                    enriquecen el informe para el oftalmólogo.
-                  </ThemedText>
-                </View>
-
-                <View
-                  style={[
-                    styles.livePreviewStrip,
-                    { backgroundColor: brand.surfaceMuted, borderColor: brand.border },
-                  ]}
+              {/* STEP 4 — Open-canvas 1-tap visual habits */}
+              {!activeProfile && step === 3 ? (
+                <Animated.View
+                  key="step-3"
+                  entering={enteringAnim}
+                  exiting={exitingAnim}
+                  style={styles.habitsStep}
                 >
-                  <View style={[styles.previewAvatar, { backgroundColor: brand.primary }]}>
-                    <ThemedText
-                      variant="subhead"
-                      style={{ color: brand.onPrimary, fontWeight: "700" }}
-                    >
-                      {previewInitials}
+                  <View style={styles.habitsHeader}>
+                    <ThemedText variant="title" style={{ color: brand.textPrimary, fontSize: 26, lineHeight: 32 }}>
+                      Contanos un poco sobre {displayName}
+                    </ThemedText>
+                    <ThemedText variant="subhead" style={{ color: brand.textSecondary }}>
+                      Preguntas de un toque para enriquecer el informe del oftalmólogo.
                     </ThemedText>
                   </View>
-                  <View style={styles.previewInfo}>
-                    <ThemedText
-                      variant="headline"
-                      style={{ color: brand.textPrimary }}
-                      numberOfLines={1}
-                    >
-                      {trimmedCode}
-                    </ThemedText>
-                    <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-                      {previewSubtitleParts.join(" · ")}
-                    </ThemedText>
-                  </View>
-                </View>
 
-                <View
-                  style={[
-                    styles.formCard,
-                    {
-                      backgroundColor: brand.surface,
-                      borderColor: brand.border,
-                      boxShadow: shadows.card,
-                    },
-                  ]}
-                >
                   <ProfileVisualContextFields
                     value={visualContext}
                     onChange={setVisualContext}
-                    embedded
+                    openLayout
                   />
 
                   {error ? (
@@ -806,78 +591,76 @@ export function OnboardingScreen() {
                       </ThemedText>
                     </View>
                   ) : null}
-                </View>
-              </Animated.View>
-            ) : null}
-          </ScrollView>
-        </GestureDetector>
-
-        {/* Bottom action bar */}
-        <View style={[styles.footer, { borderTopColor: brand.border }]}>
-          {step < totalSteps - 1 ? (
-            <View style={styles.footerRow}>
-              {step > 0 ? (
-                <Button title="Atrás" variant="ghost" onPress={handleBack} style={styles.backBtn} />
+                </Animated.View>
               ) : null}
+            </ScrollView>
+          </GestureDetector>
+
+          {/* Anchored bottom CTA bar */}
+          <View style={styles.footer}>
+            {step < totalSteps - 1 ? (
               <Button
                 title={step === 0 ? "Empezar" : "Continuar"}
                 variant="primary"
                 size="lg"
                 onPress={handleNext}
-                style={styles.flex}
                 testID="onboarding-next"
               />
-            </View>
-          ) : activeProfile ? (
-            <View style={styles.footerRow}>
-              <Button title="Atrás" variant="ghost" onPress={handleBack} style={styles.backBtn} />
+            ) : activeProfile ? (
               <Button
                 title="Ir al Inicio"
                 variant="primary"
                 size="lg"
                 onPress={handleFinishWithoutNewProfile}
-                style={styles.flex}
                 testID="onboarding-go-home"
               />
-            </View>
-          ) : (
-            <View style={styles.footerStack}>
-              <Button
-                title="Crear perfil y empezar"
-                variant="primary"
-                size="lg"
-                loading={saving}
-                onPress={() => persistNewProfile(true)}
-                testID="onboarding-create-profile"
-              />
-              <View style={styles.footerSecondaryRow}>
-                <Button title="Atrás" variant="ghost" size="sm" onPress={handleBack} />
+            ) : (
+              <View style={styles.footerStack}>
                 <Button
-                  title="Completar después"
-                  variant="ghost"
-                  size="sm"
+                  title="Crear perfil y empezar"
+                  variant="primary"
+                  size="lg"
+                  loading={saving}
+                  onPress={() => persistNewProfile(true)}
+                  testID="onboarding-create-profile"
+                />
+                <Pressable
+                  accessibilityRole="button"
                   disabled={saving}
                   onPress={() => persistNewProfile(false)}
-                />
+                  style={({ pressed }) => [
+                    styles.laterLink,
+                    { opacity: saving ? 0.4 : pressed ? 0.6 : 1 },
+                  ]}
+                >
+                  <ThemedText
+                    variant="subhead"
+                    style={{ color: brand.textSecondary, fontWeight: "600" }}
+                  >
+                    Completar después
+                  </ThemedText>
+                </Pressable>
               </View>
-            </View>
-          )}
-        </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+            )}
+          </View>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </Animated.View>
   );
 }
 
 /**
- * Animated progress segment with an absolutely positioned childless fill bar
- * so width transitions stay off the Yoga layout pass on the UI thread.
+ * Slim UI-thread progress segment that shifts smoothly from Cyan (on Step 1 Deep Navy)
+ * to Electric Blue (on Steps 2–4 light canvas).
  */
 function ProgressSegment({
   filled,
+  heroDark,
   label,
   onPress,
 }: {
   filled: boolean;
+  heroDark: boolean;
   label: string;
   onPress: () => void;
 }) {
@@ -898,6 +681,9 @@ function ProgressSegment({
     width: `${progress.get() * 100}%`,
   }));
 
+  const trackColor = heroDark ? "rgba(184, 195, 255, 0.24)" : brand.border;
+  const fillColor = heroDark ? brand.accentCyan : brand.primary;
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -906,129 +692,35 @@ function ProgressSegment({
       hitSlop={10}
       style={styles.progressHitArea}
     >
-      <View style={[styles.progressTrack, { backgroundColor: brand.border }]}>
+      <View style={[styles.progressTrack, { backgroundColor: trackColor }]}>
         <Animated.View
           pointerEvents="none"
-          style={[styles.progressFill, { backgroundColor: brand.primary }, fillStyle]}
+          style={[styles.progressFill, { backgroundColor: fillColor }, fillStyle]}
         />
       </View>
     </Pressable>
   );
 }
 
-function GroupedFeatureRow({
-  icon,
-  tint,
-  tintBg,
-  title,
-  subtitle,
-  badge,
-}: {
-  icon: AppIconName;
-  tint: string;
-  tintBg: string;
-  title: string;
-  subtitle: string;
-  badge?: string;
-}) {
-  const brand = useBrandColors();
-  return (
-    <View style={styles.featureRow}>
-      <View style={[styles.featureIcon, { backgroundColor: tintBg }]}>
-        <AppIcon name={icon} size={20} color={tint} />
-      </View>
-      <View style={styles.featureText}>
-        <View style={styles.featureTitleRow}>
-          <ThemedText variant="headline" style={[styles.flex, { color: brand.textPrimary }]}>
-            {title}
-          </ThemedText>
-          {badge ? (
-            <View style={[styles.durationPill, { backgroundColor: brand.surfaceMuted }]}>
-              <ThemedText
-                variant="caption"
-                style={{ color: brand.textSecondary, fontWeight: "700" }}
-              >
-                {badge}
-              </ThemedText>
-            </View>
-          ) : null}
-        </View>
-        <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-          {subtitle}
-        </ThemedText>
-      </View>
-    </View>
-  );
-}
-
-function NumberedStepRow({
-  number,
-  tint,
-  tintBg,
-  title,
-  subtitle,
-}: {
-  number: string;
-  tint: string;
-  tintBg: string;
-  title: string;
-  subtitle: string;
-}) {
-  const brand = useBrandColors();
-  return (
-    <View style={styles.featureRow}>
-      <View style={[styles.stepNumberBadge, { backgroundColor: tintBg }]}>
-        <ThemedText variant="headline" style={{ color: tint, fontWeight: "800" }}>
-          {number}
-        </ThemedText>
-      </View>
-      <View style={styles.featureText}>
-        <ThemedText variant="headline" style={{ color: brand.textPrimary }}>
-          {title}
-        </ThemedText>
-        <ThemedText variant="caption" style={{ color: brand.textSecondary }}>
-          {subtitle}
-        </ThemedText>
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  safeArea: {
+  root: {
     flex: 1,
   },
   flex: {
     flex: 1,
   },
-  headerChrome: {
+  topHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
     paddingHorizontal: spacing.mdLg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.smMd,
-    gap: spacing.smMd,
-  },
-  topRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    minHeight: 32,
-  },
-  stepLabelGroup: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  skipBtn: {
-    minHeight: 32,
-    justifyContent: "center",
-    paddingHorizontal: spacing.xs,
-  },
-  skipSpacer: {
-    width: 48,
+    paddingTop: spacing.smMd,
+    paddingBottom: spacing.sm,
   },
   progressRow: {
+    flex: 1,
     flexDirection: "row",
-    gap: spacing.sm,
+    gap: 6,
   },
   progressHitArea: {
     flex: 1,
@@ -1047,265 +739,116 @@ const styles = StyleSheet.create({
     left: 0,
     borderRadius: radius.full,
   },
+  skipBtn: {
+    minHeight: 32,
+    justifyContent: "center",
+    paddingHorizontal: spacing.xs,
+  },
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
     paddingHorizontal: spacing.mdLg,
-    paddingVertical: spacing.smMd,
+    paddingVertical: spacing.md,
   },
-  stepBody: {
-    gap: spacing.mdLg,
+  scrollContentTopAligned: {
+    justifyContent: "flex-start",
+    paddingTop: spacing.sm,
   },
-  heroCard: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.xl,
-    borderRadius: radius.xl,
-    borderCurve: "continuous",
-    alignItems: "center",
-    gap: spacing.md,
-    overflow: "hidden",
-    position: "relative",
+  heroStep: {
+    flex: 1,
+    justifyContent: "space-between",
+    gap: spacing.xl,
   },
-  heroRingsBackdrop: {
-    position: "absolute",
-    top: -54,
-    width: 240,
-    height: 240,
+  eyeStage: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-  },
-  heroRingOuter: {
-    width: 228,
-    height: 150,
-    borderRadius: radius.full,
-    borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  heroRingInner: {
-    position: "absolute",
-    width: 156,
-    height: 104,
-    borderRadius: radius.full,
-    borderWidth: 1.5,
-  },
-  heroMarkHalo: {
-    width: 98,
-    height: 98,
-    borderRadius: 30,
-    borderCurve: "continuous",
-    borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  heroBadge: {
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.smMd,
-    borderRadius: radius.full,
+    minHeight: 260,
   },
   heroCopy: {
-    alignItems: "center",
+    gap: spacing.smMd,
+    paddingBottom: spacing.sm,
+  },
+  demoStep: {
+    gap: spacing.xl,
+  },
+  demoCopy: {
     gap: spacing.sm,
   },
-  sectionBlock: {
-    gap: spacing.sm,
-  },
-  groupedList: {
-    borderRadius: radius.xl,
-    borderCurve: "continuous",
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  featureRow: {
+  privacyInlineRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
+    gap: spacing.sm,
+  },
+  profileStep: {
+    gap: spacing.xl,
+  },
+  profileHeader: {
     gap: spacing.smMd,
   },
-  featureIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.md,
-    borderCurve: "continuous",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stepNumberBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.full,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  featureText: {
-    flex: 1,
-    gap: 2,
-  },
-  featureTitleRow: {
+  liveAvatarPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
-  },
-  durationPill: {
-    paddingVertical: 2,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.full,
-  },
-  hairline: {
-    height: StyleSheet.hairlineWidth,
-    marginHorizontal: spacing.md,
-  },
-  formDivider: {
-    height: StyleSheet.hairlineWidth,
-  },
-  inlineFootnote: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.xs,
-  },
-  privacyStage: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.lg,
-    borderRadius: radius.xl,
-    borderCurve: "continuous",
-    borderWidth: 1,
-    alignItems: "center",
-    gap: spacing.md,
-    overflow: "hidden",
-    position: "relative",
-  },
-  privacyRingsBackdrop: {
-    position: "absolute",
-    top: -42,
-    width: 210,
-    height: 210,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  privacyRingOuter: {
-    width: 196,
-    height: 196,
-    borderRadius: radius.full,
-    borderWidth: 1.5,
-  },
-  privacyRingInner: {
-    position: "absolute",
-    width: 136,
-    height: 136,
-    borderRadius: radius.full,
-    borderWidth: 1.5,
-  },
-  shieldEmblemOuter: {
-    width: 78,
-    height: 78,
-    borderRadius: 24,
-    borderCurve: "continuous",
-    borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  trustPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.smMd,
-    borderRadius: radius.full,
-  },
-  trustDot: {
-    width: 7,
-    height: 7,
-    borderRadius: radius.full,
-  },
-  privacyCopy: {
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  readyCard: {
-    padding: spacing.lg,
-    borderRadius: radius.xl,
-    borderCurve: "continuous",
-    borderWidth: 1,
-    alignItems: "center",
-    gap: spacing.mdLg,
-  },
-  textBlock: {
-    gap: spacing.xs,
-  },
-  livePreviewStrip: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "stretch",
+    alignSelf: "flex-start",
     gap: spacing.smMd,
-    paddingVertical: spacing.smMd,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.lg,
-    borderCurve: "continuous",
-    borderWidth: 1,
+    paddingVertical: 6,
+    paddingLeft: 6,
+    paddingRight: spacing.md,
+    borderRadius: radius.full,
   },
-  previewAvatar: {
-    width: 42,
-    height: 42,
+  avatarCircle: {
+    width: 36,
+    height: 36,
     borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
   },
-  previewInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  localPill: {
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.smMd,
-    borderRadius: radius.full,
-  },
-  formCard: {
-    padding: spacing.mdLg,
-    borderRadius: radius.xl,
-    borderCurve: "continuous",
-    borderWidth: 1,
-    gap: spacing.md,
+  fieldsStack: {
+    gap: spacing.lg,
   },
   field: {
     gap: spacing.sm,
   },
-  fieldLabelRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  input: {
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
+  softInput: {
+    minHeight: 54,
+    paddingHorizontal: spacing.mdLg,
+    borderRadius: radius.xl,
     borderCurve: "continuous",
     borderWidth: 1.5,
   },
-  ageRow: {
+  ageStepperPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.smMd,
-  },
-  stepperBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.md,
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.smMd,
+    borderRadius: radius.xl,
     borderCurve: "continuous",
-    borderWidth: 1,
+  },
+  roundStepperBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
   },
-  ageReadout: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: radius.md,
+  habitsStep: {
+    gap: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  habitsHeader: {
+    gap: spacing.xs,
+  },
+  readyCard: {
+    padding: spacing.xl,
+    borderRadius: radius.xxl,
     borderCurve: "continuous",
-    borderWidth: 1,
     alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.sm,
+    gap: spacing.lg,
+  },
+  readyCopy: {
+    alignItems: "center",
+    gap: spacing.sm,
   },
   tabularText: {
     fontVariant: ["tabular-nums"],
@@ -1317,23 +860,18 @@ const styles = StyleSheet.create({
   },
   footer: {
     paddingHorizontal: spacing.mdLg,
-    paddingTop: spacing.smMd,
-    paddingBottom: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  footerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.smMd,
-  },
-  backBtn: {
-    minWidth: 96,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.mdLg,
   },
   footerStack: {
     gap: spacing.sm,
+    alignItems: "stretch",
   },
-  footerSecondaryRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
+  laterLink: {
+    alignSelf: "center",
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    minHeight: 36,
+    justifyContent: "center",
   },
 });

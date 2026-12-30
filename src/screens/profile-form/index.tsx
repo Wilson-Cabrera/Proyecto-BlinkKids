@@ -319,7 +319,6 @@ export function ProfileFormScreen() {
               <ProfileVisualContextFields
                 value={visualContext}
                 onChange={setVisualContext}
-                embedded
               />
             </View>
           </View>
